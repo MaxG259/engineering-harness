@@ -1,5 +1,5 @@
 # Engineering Harness — entry point
-Status: v0.1 pilot; instructions, not an automated runtime.
+Status: v0.2 pilot; optional local runtime, no automatic agent dispatch.
 Read project-owned instructions and permissions first. Then rules/core.md and the current task/state. Never override project policy or security restrictions. Resolve conflicts with the owner before acting.
 Load only relevant modules:
 - implementation: rules/coding.md; UI: rules/frontend.md; algorithms: rules/algorithms.md
@@ -13,3 +13,5 @@ Load only relevant modules:
 - debugging: workflows/debug.md; UI-led API design: workflows/api-contract.md
 - setup: docs/setup.md and templates/project-profile.md
 Do not load archived history or all modules by default. Keep project context local. Changes to this harness require review; observations are not automatically mandatory rules.
+
+- optional executable checks/state: docs/runtime.md (load only when requested and allowed)

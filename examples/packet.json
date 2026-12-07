@@ -1,0 +1,21 @@
+{
+  "task_id": "EXAMPLE",
+  "goal": "Implement the agreed behavior",
+  "revision": "example-revision",
+  "owner": "worker",
+  "acceptance": [
+    "Regression test passes"
+  ],
+  "allowed_paths": [
+    "src/"
+  ],
+  "permissions": [
+    {
+      "action": "run tests",
+      "target": "local checkout",
+      "scope": "targeted tests",
+      "lifetime": "current task",
+      "authority": "project owner"
+    }
+  ]
+}

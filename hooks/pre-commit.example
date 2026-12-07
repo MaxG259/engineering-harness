@@ -1,0 +1,6 @@
+#!/bin/sh
+# Example only. Integrate with project-owned hooks after approval.
+set -eu
+: "${HARNESS_HOME:?Set HARNESS_HOME to the reviewed harness directory}"
+root=$(git rev-parse --show-toplevel)
+exec "${HARNESS_PYTHON:-python}" "$HARNESS_HOME/scripts/harness.py" staged-guard --root "$root"

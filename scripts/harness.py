@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Opt-in local engineering checks; no agent dispatch or remote writes."""
+import argparse
+import contextlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROUTES = {
+    "small": ("spec", "implementation", "verification", "finish"),
+    "feature": ("spec", "grill", "design", "planning", "implementation",
+                "verification", "review", "finish", "retrospective"),
+}
+
+class Invalid(ValueError):
+    pass
+
+def need(condition, message):
+    if not condition:
+        raise Invalid(message)
+
+def nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+def read_json(path):
+    value = json.loads(Path(path).read_text(encoding="utf-8"))
+    need(isinstance(value, dict), "expected a JSON object")
+    return value
+
+def git(path, *args, allow_no_repo=False, hook=False):
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
+    if not hook:
+        env["GIT_DISCOVERY_ACROSS_FILESYSTEM"] = "1"
+    if not hook:
+        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                    "GIT_PREFIX", "GIT_CEILING_DIRECTORIES"):
+            env.pop(key, None)
+    p = subprocess.run(["git", "-C", str(path), *args], env=env,
+                       capture_output=True, check=False)
+    if allow_no_repo and p.returncode and b"not a git repository" in p.stderr:
+        return None
+    need(p.returncode == 0, "Git check failed; inspect the local environment")
+    return p.stdout
+
+def repo_root(path):
+    return Path(os.fsdecode(git(path, "rev-parse", "--show-toplevel")).strip()).resolve()
+
+def outside_git(path):
+    target = Path(path).resolve()
+    # Also inspect ancestry: Git discovery may stop at a filesystem boundary.
+    for parent in (target, *target.parents):
+        marker = parent / ".git"
+        need(not marker.exists() and not marker.is_symlink() and parent.name.lower() != ".git",
+             "local state/artifacts must be outside a Git working tree or metadata")
+    ancestor = target if target.is_dir() else target.parent
+    while not ancestor.exists():
+        ancestor = ancestor.parent
+    need(git(ancestor, "rev-parse", "--show-toplevel", allow_no_repo=True) is None,
+         "local state/artifacts must be outside a Git working tree")
+    need(git(ancestor, "rev-parse", "--git-dir", allow_no_repo=True) is None,
+         "local state/artifacts must be outside Git metadata")
+    return target
+
+def preflight(root, branch=None, revision=None, artifacts=None):
+    root = Path(root).resolve(strict=True)
+    need(root.is_dir() and repo_root(root) == root, "expected exact checkout root")
+    current = git(root, "branch", "--show-current").decode().strip()
+    head = git(root, "rev-parse", "HEAD").decode().strip()
+    need(bool(current), "detached HEAD; verify the checkout first")
+    need(branch is None or branch == current, "unexpected branch")
+    need(revision is None or revision == head, "unexpected HEAD")
+    if artifacts:
+        outside_git(artifacts)
+    dirty = bool(git(root, "status", "--porcelain=v1", "--untracked-files=normal"))
+    return {"branch": current, "head": head, "dirty": dirty}
+
+def run_gate(root, config, execute=False, show_output=False):
+    need(execute, "gate execution requires --execute and a reviewed config")
+    identity = preflight(root, config.get("branch"), config.get("head"))
+    checks = config.get("checks")
+    need(isinstance(checks, list) and bool(checks), "checks must be a nonempty list")
+    ids = set()
+    for step in checks:
+        need(isinstance(step, dict), "invalid check")
+        name, argv, timeout = step.get("id"), step.get("argv"), step.get("timeout", 600)
+        need(nonempty(name) and name not in ids, "invalid or duplicate check id")
+        need(isinstance(argv, list) and bool(argv) and all(nonempty(x) for x in argv),
+             "argv must be a nonempty array of strings")
+        need(type(timeout) is int and 1 <= timeout <= 86400, "invalid timeout")
+        ids.add(name)
+    print(json.dumps({"checkout": identity}))
+    failed = False
+    for step in checks:
+        before = preflight(root)
+        if before["head"] != identity["head"] or before["branch"] != identity["branch"]:
+            print("FAIL: checkout identity changed; remaining checks not run")
+            return 1
+        try:
+            p = subprocess.run(step["argv"], cwd=Path(root).resolve(), shell=False,
+                               timeout=step.get("timeout", 600), check=False,
+                               stdout=None if show_output else subprocess.DEVNULL,
+                               stderr=None if show_output else subprocess.DEVNULL)
+            code = p.returncode
+            print(f'{step["id"]}: {"PASS" if code == 0 else "FAIL"} (exit {code})', flush=True)
+            failed |= code != 0
+        except subprocess.TimeoutExpired:
+            print(f'{step["id"]}: FAIL (timeout)', flush=True)
+            failed = True
+        except OSError:
+            print(f'{step["id"]}: FAIL (command unavailable)', flush=True)
+            failed = True
+    after = preflight(root)
+    if after["head"] != identity["head"] or after["branch"] != identity["branch"]:
+        print("FAIL: checkout identity changed during checks")
+        failed = True
+    # Dirty flags alone do not prove identical contents. Human/CI verifies the actual diff.
+    print("Gate result applies only to the commands executed; verify the current diff.")
+    return 1 if failed else 0
+
+def validate(kind, data):
+    fields = {
+        "packet": ("task_id", "goal", "revision", "owner", "acceptance", "allowed_paths", "permissions"),
+        "handoff": ("task_id", "sender", "receiver", "revision", "summary", "evidence", "next_action", "delivery"),
+    }[kind]
+    list_fields = {"acceptance", "allowed_paths", "permissions", "evidence"}
+    for field in fields:
+        value = data.get(field)
+        if field in list_fields:
+            need(isinstance(value, list), f"missing/invalid {field}")
+            if field in ("acceptance", "allowed_paths"):
+                need(bool(value) and all(nonempty(x) for x in value), f"invalid {field}")
+        else:
+            need(nonempty(value), f"missing/invalid {field}")
+    if kind == "packet":
+        for grant in data["permissions"]:
+            need(isinstance(grant, dict) and all(nonempty(grant.get(k)) for k in
+                 ("action", "target", "scope", "lifetime", "authority")), "incomplete permission")
+    else:
+        need(data["delivery"] in ("sent", "acknowledged", "failed"), "invalid delivery state")
+        for item in data["evidence"]:
+            need(isinstance(item, dict) and nonempty(item.get("source")) and
+                 item.get("status") in ("PASS", "WARN", "FAIL", "NOT VERIFIED"),
+                 "invalid evidence item")
+    return "Form valid only; permissions, evidence and delivery still require verification."
+
+def validate_state(state):
+    route = state.get("route")
+    need(isinstance(route, str) and route in ROUTES and nonempty(state.get("task_id")), "invalid state")
+    records = state.get("completed")
+    need(isinstance(records, list) and len(records) <= len(ROUTES[route]), "invalid completed stages")
+    for index, record in enumerate(records):
+        need(isinstance(record, dict) and record.get("stage") == ROUTES[route][index],
+             "stages must form an ordered prefix")
+        need(all(nonempty(record.get(k)) for k in ("actor", "revision", "evidence")),
+             "missing stage evidence")
+        if record["stage"] == "review":
+            implementation = next(x for x in records[:index] if x["stage"] == "implementation")
+            need(record["actor"] != implementation["actor"], "reviewer must differ from implementer")
+        if record["stage"] in ("review", "finish"):
+            verified = next(x for x in records[:index] if x["stage"] == "verification")
+            need(verified["revision"] == record["revision"], "stale verification; rewind first")
+    return ROUTES[route][len(records)] if len(records) < len(ROUTES[route]) else None
+
+@contextlib.contextmanager
+def state_lock(path):
+    lock = path.with_name(path.name + ".lock")
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise Invalid("state locked; check the other session before recovering") from exc
+    os.close(fd)
+    try:
+        yield
+    finally:
+        lock.unlink()
+
+def write_state(path, state):
+    fd, tmp = tempfile.mkstemp(prefix=".harness-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+def update_state(args):
+    path = outside_git(args.state)
+    need(path.parent.is_dir(), "create the approved external state directory first")
+    if args.command == "next":
+        print(validate_state(read_json(path)) or "complete")
+        return 0
+    with state_lock(path):
+        if args.command == "init":
+            need(not path.exists() and nonempty(args.task), "state exists or task id is empty")
+            state = {"task_id": args.task, "route": args.route, "completed": [], "history": []}
+        else:
+            state = read_json(path)
+            following = validate_state(state)
+            if args.command == "advance":
+                need(args.stage == following, f"next stage is {following or 'complete'}")
+                state["completed"].append({"stage": args.stage, "actor": args.actor,
+                                          "revision": args.revision, "evidence": args.evidence})
+            else:
+                index = next((i for i, x in enumerate(state["completed"]) if x["stage"] == args.stage), None)
+                need(index is not None and nonempty(args.reason), "rewind requires completed stage and reason")
+                need(isinstance(state.get("history"), list), "invalid history")
+                state["history"].append({"reason": args.reason, "invalidated": state["completed"][index:]})
+                state["completed"] = state["completed"][:index]
+        following = validate_state(state)
+        write_state(path, state)
+    print(f"Recorded local state; next: {following or 'complete'}. Evidence is not independently verified.")
+    return 0
+
+def forbidden_staged(path):
+    name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return ((name == ".env" or name.startswith(".env.")) and
+            name not in (".env.example", ".env.template", ".env.sample")) or name.endswith((".pem", ".key", ".p12", ".pfx"))
+
+def staged_guard(root):
+    paths = git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", hook=True)
+    blocked = sum(forbidden_staged(os.fsdecode(p)) for p in paths.split(b"\0") if p)
+    if blocked:
+        print(f"FAIL: {blocked} staged path(s) match sensitive-file patterns; inspect locally.")
+        return 1
+    print("PASS: staged filename policy only (not a secret-content scan).")
+    return 0
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("preflight")
+    p.add_argument("--root", required=True)
+    p.add_argument("--branch")
+    p.add_argument("--revision")
+    p.add_argument("--artifacts")
+    p = sub.add_parser("gate")
+    p.add_argument("--root", required=True)
+    p.add_argument("--config", required=True)
+    p.add_argument("--execute", action="store_true")
+    p.add_argument("--show-output", action="store_true")
+    p = sub.add_parser("validate")
+    p.add_argument("kind", choices=("packet", "handoff"))
+    p.add_argument("file")
+    p = sub.add_parser("staged-guard")
+    p.add_argument("--root", required=True)
+    for command in ("init", "next", "advance", "rewind"):
+        p = sub.add_parser(command)
+        p.add_argument("--state", required=True)
+        if command == "init":
+            p.add_argument("--task", required=True)
+            p.add_argument("--route", choices=ROUTES, required=True)
+        if command in ("advance", "rewind"):
+            p.add_argument("--stage", required=True)
+        if command == "advance":
+            for arg in ("actor", "revision", "evidence"):
+                p.add_argument("--" + arg, required=True)
+        if command == "rewind":
+            p.add_argument("--reason", required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "preflight":
+            print(json.dumps(preflight(args.root, args.branch, args.revision, args.artifacts)))
+        elif args.command == "gate":
+            return run_gate(args.root, read_json(args.config), args.execute, args.show_output)
+        elif args.command == "validate":
+            print(validate(args.kind, read_json(args.file)))
+        elif args.command == "staged-guard":
+            return staged_guard(args.root)
+        else:
+            return update_state(args)
+        return 0
+    except (Invalid, OSError, json.JSONDecodeError, UnicodeError) as exc:
+        print(f"FAIL: {exc if isinstance(exc, Invalid) else 'invalid local file or environment'}", file=sys.stderr)
+        return 2
+
+if __name__ == "__main__":
+    sys.exit(main())

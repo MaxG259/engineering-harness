@@ -1,0 +1,17 @@
+{
+  "checks": [
+    {
+      "id": "runtime-tests",
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "timeout": 120
+    }
+  ]
+}

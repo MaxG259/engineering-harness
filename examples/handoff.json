@@ -1,0 +1,15 @@
+{
+  "task_id": "EXAMPLE",
+  "sender": "worker",
+  "receiver": "coordinator",
+  "revision": "example-revision",
+  "summary": "Example only",
+  "evidence": [
+    {
+      "source": "local evidence reference",
+      "status": "NOT VERIFIED"
+    }
+  ],
+  "next_action": "Verify actual diff",
+  "delivery": "sent"
+}
