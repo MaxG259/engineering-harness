@@ -5,3 +5,7 @@ Proposed smallest improvement:
 Expected metric and baseline (if available):
 Trial result / decision / owner:
 Share only anonymized practices.
+
+Task type and complexity; execution mode; elapsed time, human interventions, retries, test/browser passes and token usage where actually available:
+Comparable baseline / limitations / unknown metrics (do not estimate missing usage):
+Decision to keep, revise, defer or reject practice; trigger for automation after repeated evidence:

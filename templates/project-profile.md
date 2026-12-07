@@ -11,3 +11,10 @@ Secrets mechanism (names only, no values):
 Orchestrator/worker capabilities, model preferences, reporting language:
 Learning mode (optional): explanations and manual practice without slowing delivery:
 Escalation owner / required approvals:
+
+Actual checkout root / worktree identity / allowed local artifact destination / read-only verification commands:
+Existing team skills, reviewers and executable gate (links, no duplicated rules):
+Gate vs CI differences / unknown external templates / production transformation checks:
+Permission grants (action, target, scope, lifetime, authority) / non-waivable restrictions / conflicts:
+Execution mode (direct IDE or orchestrator) / review cycle budget by risk:
+Optional hooks: runtime/platform, trigger, verified execution or NOT VERIFIED:

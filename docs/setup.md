@@ -6,3 +6,6 @@ Local profile: project root, authoritative team docs, architecture/stack, allowe
 Orca is the current pilot adapter, not a dependency of the universal rules. No scripts, hooks, automatic dispatch or runtime are implemented yet. Test the instructions on a real task before adopting them elsewhere.
 
 Use templates/project-profile.md to capture local policy; templates/decision.md for accepted or superseded decisions. See docs/audit.md for migration scope and limitations. Keep old source rules until their project-specific content has been checked and retained.
+
+## Established projects: thin adoption
+First inventory project-owned rules, skills, agents, gates, CI and context conventions. Prefer a small local profile and references to team mechanisms over installing duplicate roles/workflows. A direct IDE agent can use the same risk-based lifecycle; an external orchestrator is optional for genuinely independent work. Check the intended working root and local artifact destination, including linked worktrees and symlinks, with permitted read-only checks. Do not relocate or delete existing material until preservation and policy are verified. Resolve conflicting UI/design or Git policies with the project owner. Pin sources where feasible; verify actual runtime support before enabling any optional automation.

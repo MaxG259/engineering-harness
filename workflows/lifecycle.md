@@ -10,3 +10,5 @@ Choose risk-based route: small fix = reproduce/implement/verify; research = evid
 8. Finish: acceptance, authorized Git/release actions, archive concise decisions, clear active state only after completion.
 9. Retrospective: record observed failure, cause, proposed improvement and measurable success criterion; promote rules after evidence and review.
 Coordinator owns state and shared contracts. Worker acknowledges receipt; dispatch is not delivery. On interruption record handoff; resume from actual diff and state. No automatic external actions. Track elapsed time, retries, checks and token usage only if available.
+
+Use project-native checks and roles rather than recreating them. Choose direct IDE execution for cohesive changes; use orchestration for independent tasks or genuinely independent review when its overhead is justified. Human checkpoints are for material unresolved decisions, policy/permission changes and dependent blockers, not routine steps already authorized. Set a bounded review budget by risk, track unresolved findings and escalate at the limit. Validate handoff structure separately from evidence and acknowledgement.
