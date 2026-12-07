@@ -32,3 +32,12 @@ hooks/pre-commit.example is an opt-in Git hook example calling the staged filena
 python -m unittest discover -s tests -v
 
 CI runs this command on Windows and Linux when configured. Project-specific gate commands, hooks and live IDE/Orca integration remain separately verified. Automation is optional, experimental and only enabled after reviewing project policy.
+
+## Feature and future flags
+
+Copy examples/harness.config.json to an approved local location outside Git. Pass it explicitly before the subcommand: `python scripts/harness.py --flags /external/harness.config.json flags`. No implicit discovery or environment overrides. Without a file, legacy defaults apply. Unknown keys and non-boolean values fail closed.
+
+- features.runtime (default true): permits use of this optional CLI, not authorization to execute checks or mutate anything. False rejects operational commands except staged-guard; flags inspection also remains available. Do not disable mandatory project checks or use this as a bypass; installed hooks must still enforce their policy independently.
+- future.strict_handoff_v2 (default false): previews stricter handoff validation: distinct sender/receiver, acknowledged delivery and nonempty evidence. Applies only to validate handoff; does not prove identity or evidence truth. Enable in a pilot, then consider making it default in a documented future release.
+
+Use the same explicit config for each invocation in a task. Record its resolved values and pinned harness revision in the local project profile. Do not add flags for unimplemented behavior. Future flags need a migration plan and removal after adoption. Flags never grant permissions or waive project gates.

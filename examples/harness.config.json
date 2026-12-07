@@ -1,0 +1,8 @@
+{
+  "features": {
+    "runtime": true
+  },
+  "future": {
+    "strict_handoff_v2": false
+  }
+}

@@ -30,6 +30,18 @@ def read_json(path):
     need(isinstance(value, dict), "expected a JSON object")
     return value
 
+def resolve_flags(config):
+    """Only implemented flags are accepted; flags never grant permissions."""
+    defaults = {"features": {"runtime": True}, "future": {"strict_handoff_v2": False}}
+    need(not (set(config) - set(defaults)), "unknown flag group")
+    for group, values in config.items():
+        need(isinstance(values, dict), "flag group must be an object")
+        for key, value in values.items():
+            need(key in defaults[group], f"unknown flag: {group}.{key}")
+            need(type(value) is bool, f"flag must be boolean: {group}.{key}")
+            defaults[group][key] = value
+    return defaults
+
 def git(path, *args, allow_no_repo=False, hook=False):
     env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
     if not hook:
@@ -120,7 +132,7 @@ def run_gate(root, config, execute=False, show_output=False):
     print("Gate result applies only to the commands executed; verify the current diff.")
     return 1 if failed else 0
 
-def validate(kind, data):
+def validate(kind, data, strict_handoff=False):
     fields = {
         "packet": ("task_id", "goal", "revision", "owner", "acceptance", "allowed_paths", "permissions"),
         "handoff": ("task_id", "sender", "receiver", "revision", "summary", "evidence", "next_action", "delivery"),
@@ -144,6 +156,10 @@ def validate(kind, data):
             need(isinstance(item, dict) and nonempty(item.get("source")) and
                  item.get("status") in ("PASS", "WARN", "FAIL", "NOT VERIFIED"),
                  "invalid evidence item")
+    if kind == "handoff" and strict_handoff:
+        need(data["sender"] != data["receiver"], "strict handoff requires distinct parties")
+        need(data["delivery"] == "acknowledged", "strict handoff requires acknowledgement")
+        need(bool(data["evidence"]), "strict handoff requires evidence")
     return "Form valid only; permissions, evidence and delivery still require verification."
 
 def validate_state(state):
@@ -232,7 +248,9 @@ def staged_guard(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--flags", help="explicit path to reviewed local flag JSON")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("flags")
     p = sub.add_parser("preflight")
     p.add_argument("--root", required=True)
     p.add_argument("--branch")
@@ -263,12 +281,17 @@ def main(argv=None):
             p.add_argument("--reason", required=True)
     args = parser.parse_args(argv)
     try:
+        flags = resolve_flags(read_json(args.flags) if args.flags else {})
+        if args.command == "flags":
+            print(json.dumps(flags, indent=2))
+            return 0
+        need(args.command == "staged-guard" or flags["features"]["runtime"], "optional runtime disabled; use approved project checks")
         if args.command == "preflight":
             print(json.dumps(preflight(args.root, args.branch, args.revision, args.artifacts)))
         elif args.command == "gate":
             return run_gate(args.root, read_json(args.config), args.execute, args.show_output)
         elif args.command == "validate":
-            print(validate(args.kind, read_json(args.file)))
+            print(validate(args.kind, read_json(args.file), flags["future"]["strict_handoff_v2"]))
         elif args.command == "staged-guard":
             return staged_guard(args.root)
         else:

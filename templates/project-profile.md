@@ -18,3 +18,5 @@ Gate vs CI differences / unknown external templates / production transformation 
 Permission grants (action, target, scope, lifetime, authority) / non-waivable restrictions / conflicts:
 Execution mode (direct IDE or orchestrator) / review cycle budget by risk:
 Optional hooks: runtime/platform, trigger, verified execution or NOT VERIFIED:
+
+Reviewed local flags config path / resolved values / pinned revision (optional):
