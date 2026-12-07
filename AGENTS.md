@@ -7,5 +7,9 @@ Load only relevant modules:
 - verification/review: rules/verification.md
 - Git/release: rules/git.md
 - orchestration: workflows/lifecycle.md and templates/task-packet.md
-- setup: docs/setup.md
+- SEO/public rendering: rules/seo.md
+- hosting, security and delivery: rules/operations.md
+- context/tool efficiency: rules/efficiency.md
+- debugging: workflows/debug.md; UI-led API design: workflows/api-contract.md
+- setup: docs/setup.md and templates/project-profile.md
 Do not load archived history or all modules by default. Keep project context local. Changes to this harness require review; observations are not automatically mandatory rules.
