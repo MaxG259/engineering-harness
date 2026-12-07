@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+*.log
+artifacts/
+screenshots/
+handoffs/
+.state/
+.tmp/
+Thumbs.db
+.DS_Store
