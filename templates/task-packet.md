@@ -15,3 +15,5 @@ Selected rules, skills and relevant source ranges (avoid full context dumps):
 Dependency wave / accountable owner / shared contract owner:
 UI quality pass required if visual change; modern-css availability and browser evidence:
 Context/retry budget if supported; escalation and resume point:
+
+Backend quality pass (if applicable): contract owner, data/access boundaries, real-storage checks, negative cases and evidence; fullstack integration dependencies:

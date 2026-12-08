@@ -17,3 +17,5 @@ Do not load archived history or all modules by default. Keep project context loc
 - optional executable checks/state: docs/runtime.md (load only when requested and allowed)
 
 For every visual UI change, automatically select the UI quality workflow in rules/frontend.md before implementation and again before handoff; load the installed modern-css skill when applicable. Read rules/verification.md for evidence and templates/evidence.md. For retrospectives and experiments load workflows/harness-evals.md. Do not treat a skill as installed or executed without checking.
+
+For backend/data/access/integration changes load rules/backend.md and applicable integration/operations rules before implementation and handoff. Fullstack packets require both applicable quality passes and independent integration verification.

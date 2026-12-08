@@ -20,3 +20,5 @@ Execution mode (direct IDE or orchestrator) / review cycle budget by risk:
 Optional hooks: runtime/platform, trigger, verified execution or NOT VERIFIED:
 
 Reviewed local flags config path / resolved values / pinned revision (optional):
+
+Backend runtime/CMS/database and approved local test environment; installed backend skills; access test identities (no credentials), migration policy and native integration commands:
