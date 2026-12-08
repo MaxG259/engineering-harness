@@ -11,3 +11,5 @@ Decision: keep as pilot, promote, revise, revert or defer based on evidence. Rec
 - https://github.com/mattpocock/skills
 - https://github.com/garrytan/gstack
 These are references for independent practices, not copied source or proof of effectiveness in this Harness.
+
+Optional executable storage, recurrence detection and paired comparison: docs/improvement.md. Do not infer benefit from a candidate report or a green CLI test alone.

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "task_id": "fixture-01",
+  "run_id": "run-01",
+  "harness_revision": "0000000000000000000000000000000000000000",
+  "cohort": "fixture-model-v1",
+  "metrics": {
+    "elapsed_seconds": null,
+    "input_tokens": null,
+    "output_tokens": null,
+    "cached_input_tokens": null,
+    "human_interventions": null,
+    "retries": null,
+    "review_findings": null
+  },
+  "quality": {
+    "acceptance_total": null,
+    "acceptance_passed": null,
+    "regressions": null,
+    "required_gates_passed": null
+  },
+  "patterns": []
+}

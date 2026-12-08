@@ -1,0 +1,20 @@
+# Improvement Engine (opt-in pilot)
+Local Python 3.10+ and Git; no dependencies, network, automatic edits, dispatch or publishing. Coordinator runs after Retrospective for authorized tasks (including small tasks when useful). Use approved external directory; task/run/cohort IDs are anonymous opaque identifiers, never names, URLs, paths or private content. Keep raw evidence separately locally. Schema restricts fields but cannot guarantee anonymization or truth; owner reviews input and evidence. Do not copy store to public repo.
+
+## Commands
+Copy examples/observation.json outside Git and fill actual values (null = unavailable). One record per run; reuse task_id for comparable replay and unique run_id for each execution. Pin exact Harness Git SHA. Cohort identifies pre-agreed task fixture/model/settings/environment equivalence; coordinator must validate equivalence and document confounders separately. Set metrics only from actual measurements; cached tokens are a subset of input tokens, not additional usage. Record observed taxonomy codes once per run; do not infer root causes from category alone.
+
+- python scripts/improvement.py --store /external/observations.json record /external/observation.json
+- python scripts/improvement.py --store /external/observations.json analyze
+- python scripts/improvement.py --store /external/observations.json compare --baseline SHA --candidate SHA --cohort fixture-model-v1
+
+Pass --flags before command when project uses runtime flags. Repeated identical records are idempotent; conflicting IDs fail. Store writes lock and atomically replace; stale lock recovery follows runtime policy. Analyze requires at least two distinct tasks per pattern and generates candidate hypotheses, not rules. Compare pairs equivalent task IDs across revisions, rejects ambiguous duplicates, reports median paired deltas and known counts. Negative delta means reduction, not automatically improvement. Quality failures block promotion; unknown quality or fewer than two pairs is insufficient. Ready for human review is not proof of benefit. Missing metrics remain null; no invented savings.
+
+## Agent-driven improvement workflow
+1. At Retrospective coordinator records sanitized observations and runs analyze. Inspect local evidence for candidate root cause; ignore project-specific or unsupported conclusions. No raw logs or identifiers in public PR.
+2. For a justified candidate, prepare a bounded improvement packet: target, failure evidence summarized anonymously, proposed minimal change, baseline, pre-agreed metrics and quality criteria. Use a separate approved Harness branch, not the application branch. Agent generates patch only after authorized scope; no automatic git/network writes by CLI.
+3. Run existing Harness tests and equivalent isolated replay fixtures with baseline and candidate revisions, same cohort/model/settings. Use separate authorized environment; no production writes. Record results with same task ID for each pair. Run compare; inspect confounders, regressions, missing values and sample size. Never make mandatory project/security gates weaker.
+4. Independent reviewer checks patch, evidence and applicability. If insufficient, keep as experiment or defer; if quality blocked, revise/reject. Coordinator may open a PR through authorized native Git tools with sanitized summary, tests, comparison and limitations; no automatic merge. Owner approves before promotion. Pin next task to approved revision; never update an active task silently.
+5. Record decision and rollback/migration notes in decision log. Re-evaluate old rules and remove stale/duplicated ones after review.
+
+The executable layer handles storage, deterministic recurrence analysis, proposal seeds and paired metric comparison. Actual telemetry capture, semantic diagnosis, code generation, fixture replay, independent review and PR are coordinator/agent-driven; no automatic scheduler, provider integration or Orca adapter. Verify local activation before claiming operational automation.

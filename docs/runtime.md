@@ -46,3 +46,6 @@ Use the same explicit config for each invocation in a task. Record its resolved 
 The agent-facing UI quality pass, progressive disclosure, requirement traceability and evaluation workflow are documented in the relevant rules and templates. They are not automatic agent dispatch or a new runtime gate. Existing CLI gate can execute approved project-native browser/architecture checks when configured; it does not invoke modern-css, inspect screenshots, measure tokens or enforce acceptance coverage automatically. Treat those capabilities as unverified until a project adapter and pilot demonstrate them.
 
 Backend Quality Pass is agent-facing policy; the CLI does not independently test authorization, database integrity or API contracts. Configure approved project-native checks and collect actual integration evidence.
+
+## Improvement Engine
+Optional companion CLI scripts/improvement.py: local observation storage, recurring pattern analysis and paired evaluation. See docs/improvement.md for commands, privacy and limitations; no autonomous edits, dispatch or merge.
