@@ -12,3 +12,5 @@ Decision to keep, revise, defer or reject practice; trigger for automation after
 
 Harness experiment reference / repeated runs / confounders:
 Rules to remove, consolidate or revalidate; owner and review trigger:
+
+Improvement Engine: local anonymous run ID, cohort, pinned revision, observation recorded / unavailable, repeated pattern candidates, approved experiment packet and decision:
