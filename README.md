@@ -41,3 +41,6 @@
 ## Runtime v0.2 (эксперимент)
 
 Python 3.10+ и Git, без внешних Python-зависимостей. Запуск и конфигурация описаны в [docs/runtime.md](docs/runtime.md). Команды не подключают агента автоматически и не меняют Git. Тесты: `python -m unittest discover -s tests -v`.
+
+## Engineering practice extensions (2026-12-08 pilot)
+The lifecycle now includes progressive context loading, fresh-context checkpoints, product discovery, requirement traceability, evidence-based completion, project-native architecture fitness checks, independent evaluation, observability and controlled Harness experiments/cleanup. Every visual UI packet includes the [UI quality pass](rules/frontend.md) with modern-css when available and actual browser evidence. See [evaluation workflow](workflows/harness-evals.md) and [evidence template](templates/evidence.md). These are agent-facing policy changes, not claims of new executable runtime features. Pilot and measure before broader adoption.

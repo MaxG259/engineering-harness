@@ -9,3 +9,9 @@ Required verification:
 Expected handoff: changed files, evidence, blockers, next action.
 
 Checkout/revision and owner of shared files or contracts:
+
+Acceptance IDs / verification mapping:
+Selected rules, skills and relevant source ranges (avoid full context dumps):
+Dependency wave / accountable owner / shared contract owner:
+UI quality pass required if visual change; modern-css availability and browser evidence:
+Context/retry budget if supported; escalation and resume point:

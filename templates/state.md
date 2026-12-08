@@ -8,3 +8,7 @@ Verification evidence (command, revision, result):
 Open questions / blockers:
 Last acknowledged handoff / next action:
 Update at meaningful transitions; do not copy chat transcripts.
+
+Pinned Harness revision / active profile and selected skill references:
+Acceptance coverage and evidence references / current diff fingerprint:
+Context checkpoint reason / minimal resume inputs / unresolved risks:

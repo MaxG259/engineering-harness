@@ -12,3 +12,5 @@ First inventory project-owned rules, skills, agents, gates, CI and context conve
 
 ## Shared IDE / remote sessions
 Use one approved checkout and one external active context plus decision/history file. Stop the previous writer before switching; save current branch, revision, dirty paths, checks, blockers and next action. Reconcile with actual Git state before resuming. Keep project context and backups out of the universal repository. An external orchestrator is an access/coordination option, not another source of truth.
+
+For each UI-capable project, record the installed modern-css skill identifier/invocation, supported browser tools, viewport matrix, design references and native check commands in the local profile. Verify the agent actually reads the entry point and can invoke the skill; do not automatically install skills or create browser sessions without project permission. Record unavailable capabilities and use the documented fallback.

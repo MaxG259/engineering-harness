@@ -41,3 +41,6 @@ Copy examples/harness.config.json to an approved local location outside Git. Pas
 - future.strict_handoff_v2 (default false): previews stricter handoff validation: distinct sender/receiver, acknowledged delivery and nonempty evidence. Applies only to validate handoff; does not prove identity or evidence truth. Enable in a pilot, then consider making it default in a documented future release.
 
 Use the same explicit config for each invocation in a task. Record its resolved values and pinned harness revision in the local project profile. Do not add flags for unimplemented behavior. Future flags need a migration plan and removal after adoption. Flags never grant permissions or waive project gates.
+
+## Policy extensions (pilot)
+The agent-facing UI quality pass, progressive disclosure, requirement traceability and evaluation workflow are documented in the relevant rules and templates. They are not automatic agent dispatch or a new runtime gate. Existing CLI gate can execute approved project-native browser/architecture checks when configured; it does not invoke modern-css, inspect screenshots, measure tokens or enforce acceptance coverage automatically. Treat those capabilities as unverified until a project adapter and pilot demonstrate them.
