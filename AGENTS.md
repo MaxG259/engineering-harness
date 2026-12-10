@@ -21,3 +21,5 @@ For every visual UI change, automatically select the UI quality workflow in rule
 For backend/data/access/integration changes load rules/backend.md and applicable integration/operations rules before implementation and handoff. Fullstack packets require both applicable quality passes and independent integration verification.
 
 At Retrospective, if the optional Improvement Engine is configured and authorized, follow docs/improvement.md: record actual sanitized observations, analyze recurring issues and propose bounded experiments. No autonomous core edits or merge.
+
+Before implementation, apply rules/agent-safety.md proportionally to risk: scope, baseline, isolation and actual permissions. Recheck acceptance and owner approval before merge. Load incident-response references only when needed.
