@@ -12,13 +12,13 @@ Load only relevant modules:
 - context/tool efficiency: rules/efficiency.md
 - debugging: workflows/debug.md; UI-led API design: workflows/api-contract.md
 - setup: docs/setup.md and templates/project-profile.md
-Do not load archived history or all modules by default. Keep project context local. Changes to this harness require review; observations are not automatically mandatory rules.
+Default to direct execution; use workflows/lifecycle.md for risk-based routing and justified delegation. Do not load archived history or all modules by default. Keep project context local. Changes to this harness require review; observations are not automatically mandatory rules.
 
 - optional executable checks/state: docs/runtime.md (load only when requested and allowed)
 
-For every visual UI change, automatically select the UI quality workflow in rules/frontend.md before implementation and again before handoff; load the installed modern-css skill when applicable. Read rules/verification.md for evidence and templates/evidence.md. For retrospectives and experiments load workflows/harness-evals.md. Do not treat a skill as installed or executed without checking.
+For every visual UI change, automatically select the UI quality workflow in rules/frontend.md before implementation; reuse the loaded guidance at handoff unless it changed or context was lost; load the installed modern-css skill when applicable. Read rules/verification.md for evidence and templates/evidence.md. For retrospectives and experiments load workflows/harness-evals.md. Do not treat a skill as installed or executed without checking.
 
-For backend/data/access/integration changes load rules/backend.md and applicable integration/operations rules before implementation and handoff. Fullstack packets require both applicable quality passes and independent integration verification.
+For backend/data/access/integration changes load rules/backend.md and applicable integration/operations rules before implementation; reuse unchanged guidance at handoff. Fullstack changes require both applicable quality passes and actual integration evidence; independent review remains required for significant changes. Follow rules/verification.md for evidence reuse.
 
 At Retrospective, if the optional Improvement Engine is configured and authorized, follow docs/improvement.md: record actual sanitized observations, analyze recurring issues and propose bounded experiments. No autonomous core edits or merge.
 

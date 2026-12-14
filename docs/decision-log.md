@@ -1,5 +1,10 @@
 # Decision Log
 
+## 2026-12-14 — Adaptive Harness simplification (pilot candidate)
+- Prefer direct execution, task-based delegation, risk-based manual stages and reusable current evidence; remove fixed model preference.
+- Preserve project gates, security, independent review and existing runtime state contracts. No executable change or automatic migration.
+- Evaluate paired tasks through Improvement Engine; savings are unverified. Rollback: revert this candidate change or keep the previously pinned revision. Promotion requires review and owner approval.
+
 Новые записи добавляются сверху. Записываются решения, их причины и явно открытые вопросы; полный текст переписки сюда не копируется.
 
 ## 2026-12-08 — расширение инженерных практик и UI quality pass
