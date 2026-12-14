@@ -1,0 +1,9 @@
+{
+  "task_id": "EXAMPLE",
+  "stage": "implementation",
+  "revision": "example-revision",
+  "action": "ESCALATE",
+  "reason": "Required API contract unavailable",
+  "evidence": [],
+  "next_action": "Request clarification"
+}
