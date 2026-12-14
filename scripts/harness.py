@@ -133,6 +133,16 @@ def run_gate(root, config, execute=False, show_output=False):
     return 1 if failed else 0
 
 def validate(kind, data, strict_handoff=False):
+    if kind == "decision":
+        need(isinstance(data, dict), "expected decision object")
+        required = {"task_id", "stage", "revision", "action", "reason", "evidence", "next_action"}
+        need(set(data) == required, "invalid decision fields")
+        need(all(nonempty(data[k]) for k in required - {"evidence"}), "invalid decision value")
+        need(data["stage"] in ROUTES["feature"], "invalid decision stage")
+        need(data["action"] in ("DRAFT", "ASK", "ESCALATE", "COMPLETE"), "invalid decision action")
+        need(isinstance(data["evidence"], list) and all(nonempty(x) for x in data["evidence"]), "invalid decision evidence")
+        need(data["action"] != "COMPLETE" or bool(data["evidence"]), "completion requires evidence references")
+        return "Decision form valid only; no approval, transition or evidence verification implied."
     fields = {
         "packet": ("task_id", "goal", "revision", "owner", "acceptance", "allowed_paths", "permissions"),
         "handoff": ("task_id", "sender", "receiver", "revision", "summary", "evidence", "next_action", "delivery"),
@@ -262,7 +272,7 @@ def main(argv=None):
     p.add_argument("--execute", action="store_true")
     p.add_argument("--show-output", action="store_true")
     p = sub.add_parser("validate")
-    p.add_argument("kind", choices=("packet", "handoff"))
+    p.add_argument("kind", choices=("packet", "handoff", "decision"))
     p.add_argument("file")
     p = sub.add_parser("staged-guard")
     p.add_argument("--root", required=True)
