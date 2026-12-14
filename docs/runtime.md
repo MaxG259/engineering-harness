@@ -49,3 +49,6 @@ Backend Quality Pass is agent-facing policy; the CLI does not independently test
 
 ## Improvement Engine
 Optional companion CLI scripts/improvement.py: local observation storage, recurring pattern analysis and paired evaluation. See docs/improvement.md for commands, privacy and limitations; no autonomous edits, dispatch or merge.
+
+## Structured decisions (opt-in)
+Use `python scripts/harness.py validate decision /external/decision.json` at meaningful handoffs only. See examples/decision.json. Required fields: task_id, stage, revision, action, reason, evidence (array of nonempty references), next_action. Actions: DRAFT, ASK, ESCALATE, COMPLETE. COMPLETE requires at least one evidence reference. Validation checks shape only; it neither advances state nor grants permission or verifies evidence. Keep private details outside Git. Existing packet and handoff contracts remain unchanged.
