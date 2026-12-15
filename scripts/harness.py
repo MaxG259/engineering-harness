@@ -32,7 +32,7 @@ def read_json(path):
 
 def resolve_flags(config):
     """Only implemented flags are accepted; flags never grant permissions."""
-    defaults = {"features": {"runtime": True}, "future": {"strict_handoff_v2": False}}
+    defaults = {"features": {"runtime": True, "feedback_loop": False}, "future": {"strict_handoff_v2": False}}
     need(not (set(config) - set(defaults)), "unknown flag group")
     for group, values in config.items():
         need(isinstance(values, dict), "flag group must be an object")
@@ -204,24 +204,65 @@ def write_state(path, state):
         if os.path.exists(tmp):
             os.unlink(tmp)
 
-def update_state(args):
+def loop_result(state, args):
+    following = validate_state(state)
+    loop = state["loop"]
+    need(not loop["blocked"], "loop escalated; owner decision required")
+    need(following in ("verification", "review"), "expected verification or review")
+    need(all(nonempty(x) for x in (args.actor, args.revision, args.evidence)), "missing result evidence")
+    implementation = next(x for x in state["completed"] if x["stage"] == "implementation")
+    need(args.revision == implementation["revision"], "result revision differs from implementation")
+    if following == "review":
+        need(args.actor != implementation["actor"], "reviewer must differ from implementer")
+    if args.result == "PASS":
+        state["completed"].append(dict(stage=following, actor=args.actor,
+                                       revision=args.revision, evidence=args.evidence))
+        validate_state(state)
+        return
+    need(nonempty(args.finding), "failure requires stable finding identifier")
+    repeated = any(x["finding"] == args.finding and x["revision"] == args.revision
+                   for x in loop["failures"])
+    loop["failures"].append(dict(stage=following, finding=args.finding,
+                                 revision=args.revision, evidence=args.evidence, actor=args.actor))
+    if repeated or len(loop["failures"]) > loop["budget"]:
+        loop["blocked"] = True
+        return
+    index = ROUTES[state["route"]].index("implementation")
+    state["history"].append(dict(reason="feedback: " + args.finding,
+                                 invalidated=state["completed"][index:]))
+    state["completed"] = state["completed"][:index]
+
+def update_state(args, enabled=False):
     path = outside_git(args.state)
     need(path.parent.is_dir(), "create the approved external state directory first")
     if args.command == "next":
-        print(validate_state(read_json(path)) or "complete")
+        state = read_json(path)
+        following = validate_state(state)
+        print("escalated" if state.get("loop", {}).get("blocked") else following or "complete")
         return 0
     with state_lock(path):
         if args.command == "init":
             need(not path.exists() and nonempty(args.task), "state exists or task id is empty")
             state = {"task_id": args.task, "route": args.route, "completed": [], "history": []}
+            if enabled:
+                need(0 <= args.retry_budget <= 10, "retry budget must be 0..10")
+                state["loop"] = dict(budget=args.retry_budget, failures=[], blocked=False)
         else:
             state = read_json(path)
             following = validate_state(state)
-            if args.command == "advance":
+            managed = "loop" in state
+            need(not managed or enabled, "managed state requires feedback_loop flag")
+            need(not state.get("loop", {}).get("blocked"), "loop escalated; owner decision required")
+            if args.command == "result":
+                need(managed and enabled, "result requires managed state")
+                loop_result(state, args)
+            elif args.command == "advance":
+                need(not managed or following not in ("verification", "review"), "use result for managed checks")
                 need(args.stage == following, f"next stage is {following or 'complete'}")
                 state["completed"].append({"stage": args.stage, "actor": args.actor,
                                           "revision": args.revision, "evidence": args.evidence})
             else:
+                need(not managed, "manual rewind unavailable in managed pilot; escalate to owner")
                 index = next((i for i, x in enumerate(state["completed"]) if x["stage"] == args.stage), None)
                 need(index is not None and nonempty(args.reason), "rewind requires completed stage and reason")
                 need(isinstance(state.get("history"), list), "invalid history")
@@ -229,6 +270,9 @@ def update_state(args):
                 state["completed"] = state["completed"][:index]
         following = validate_state(state)
         write_state(path, state)
+    if state.get("loop", {}).get("blocked"):
+        print("ESCALATED: retry budget exhausted or unchanged failure; owner decision required.")
+        return 1
     print(f"Recorded local state; next: {following or 'complete'}. Evidence is not independently verified.")
     return 0
 
@@ -266,15 +310,19 @@ def main(argv=None):
     p.add_argument("file")
     p = sub.add_parser("staged-guard")
     p.add_argument("--root", required=True)
-    for command in ("init", "next", "advance", "rewind"):
+    for command in ("init", "next", "advance", "rewind", "result"):
         p = sub.add_parser(command)
         p.add_argument("--state", required=True)
         if command == "init":
             p.add_argument("--task", required=True)
+            p.add_argument("--retry-budget", type=int, default=2)
             p.add_argument("--route", choices=ROUTES, required=True)
         if command in ("advance", "rewind"):
             p.add_argument("--stage", required=True)
-        if command == "advance":
+        if command == "result":
+            p.add_argument("--result", choices=("PASS", "FAIL"), required=True)
+            p.add_argument("--finding")
+        if command in ("advance", "result"):
             for arg in ("actor", "revision", "evidence"):
                 p.add_argument("--" + arg, required=True)
         if command == "rewind":
@@ -295,7 +343,7 @@ def main(argv=None):
         elif args.command == "staged-guard":
             return staged_guard(args.root)
         else:
-            return update_state(args)
+            return update_state(args, flags["features"]["feedback_loop"])
         return 0
     except (Invalid, OSError, json.JSONDecodeError, UnicodeError) as exc:
         print(f"FAIL: {exc if isinstance(exc, Invalid) else 'invalid local file or environment'}", file=sys.stderr)
