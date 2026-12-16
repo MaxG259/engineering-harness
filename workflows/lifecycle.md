@@ -19,3 +19,5 @@ Spec/Grill: identify user problem, outcome, relevant competing approaches, MVP n
 Backend packets include rules/backend.md self-check; fullstack planning freezes an owned contract before integration, then verifies actual UI → server → storage behavior and negative authorization cases. Significant backend work receives independent review of requirements, security and data integrity.
 
 Retrospective improvement engine: use docs/improvement.md when enabled; record one actual observation per run, analyze recurring patterns, prepare a separate Harness improvement packet only if warranted, evaluate paired trials and require independent review and owner approval before promotion.
+
+For enabled quality_guardrails, follow docs/factory-quality.md: coordinator requires successful quality-gate before accepting Verification or release readiness; use existing feedback loop for confirmed failures. Do not claim automatic transition enforcement.

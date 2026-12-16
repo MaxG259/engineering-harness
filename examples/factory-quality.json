@@ -1,0 +1,41 @@
+{
+  "baseline": "REPLACE_WITH_FULL_BASELINE_SHA",
+  "allowed_paths": [
+    "src/",
+    "tests/"
+  ],
+  "protected_paths": [
+    "src/contracts/"
+  ],
+  "acceptance_ids": [
+    "AC-01"
+  ],
+  "gate_groups": {
+    "regression": [
+      {
+        "id": "unit",
+        "argv": [
+          "python",
+          "-m",
+          "unittest",
+          "discover"
+        ],
+        "timeout": 120
+      }
+    ],
+    "release": [
+      {
+        "id": "smoke",
+        "argv": [
+          "python",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests/smoke"
+        ],
+        "timeout": 120
+      }
+    ]
+  }
+}

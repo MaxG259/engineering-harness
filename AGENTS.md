@@ -27,3 +27,5 @@ Before implementation, apply rules/agent-safety.md proportionally to risk: scope
 For explicitly enabled feedback_loop pilot, use docs/runtime.md managed result commands for verification/review. Do not create mandatory specialist agents or bypass escalation.
 
 Deterministic First, AI When Necessary: prefer native executable checks and compact evidence; for approved quality_guardrails pilot load docs/quality-guardrails.md. Reuse independent reviewer for spec coverage.
+
+For enabled quality_guardrails load docs/factory-quality.md at Planning/Verification/Finish; use project-native regression/release checks and optional measured performance budgets.

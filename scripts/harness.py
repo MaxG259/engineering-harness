@@ -3,6 +3,8 @@
 import argparse
 import contextlib
 import json
+import math
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -330,11 +332,82 @@ def spec_check(config, evidence, revision):
     print(json.dumps({"status": "FAIL" if missing or failed else "PASS", "missing": missing, "failed_or_stale": sorted(failed), "limitation": "reference coverage only; semantic evidence not verified"}))
     return int(bool(missing or failed))
 
+def performance_check(config, baseline, current):
+    metrics = config.get("metrics")
+    need(isinstance(metrics, list) and bool(metrics), "missing performance budgets")
+    need(nonempty(baseline.get("environment")) and baseline.get("environment") == current.get("environment"), "incomparable performance environment")
+    need(nonempty(baseline.get("workload")) and baseline.get("workload") == current.get("workload"), "incomparable workload")
+    failed, seen = [], set()
+    for metric in metrics:
+        need(isinstance(metric, dict), "invalid metric")
+        name = metric.get("id")
+        need(nonempty(name) and name not in seen, "invalid metric ID")
+        seen.add(name)
+        direction = metric.get("direction")
+        need(direction in ("lower", "higher"), "invalid metric direction")
+        values = [baseline.get("values", {}).get(name), current.get("values", {}).get(name), metric.get("max_regression_pct")]
+        need(all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in values), "invalid metric value")
+        old, new, budget = values
+        need(old > 0, "baseline must be positive")
+        delta = (new - old) / old * 100 * (1 if direction == "lower" else -1)
+        if delta > budget:
+            failed.append(name)
+    print(json.dumps({"status": "FAIL" if failed else "PASS", "regressions": failed}))
+    return int(bool(failed))
+
+def quality_fingerprint(root):
+    # Include tracked changes, index and nonignored untracked content.
+    h = hashlib.sha256()
+    for args in (("rev-parse", "HEAD"), ("diff", "--binary", "HEAD", "--"),
+                 ("diff", "--cached", "--binary", "HEAD", "--")):
+        h.update(git(root, *args))
+    for raw in sorted(git(root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")):
+        if raw:
+            p = Path(root) / os.fsdecode(raw)
+            need(not p.is_symlink() and p.is_file(), "unsupported untracked path")
+            h.update(raw + b"\0" + hashlib.sha256(p.read_bytes()).digest())
+    return h.hexdigest()
+
+def quality_gate(root, config, evidence, execute, phase):
+    need(execute, "quality gate requires --execute and reviewed config")
+    identity = preflight(root, config.get("branch"))
+    before = quality_fingerprint(root)
+    need(evidence.get("revision") == before, "stale acceptance evidence")
+    if scope_check(root, config) or spec_check(config, evidence, before):
+        return 1
+    groups = config.get("gate_groups")
+    need(isinstance(groups, dict), "missing gate groups")
+    names = ["regression"] if phase == "verification" else ["regression", "release"]
+    checks = []
+    for name in names:
+        group = groups.get(name)
+        need(isinstance(group, list) and bool(group), "missing required gate group: " + name)
+        checks.extend(group)
+    if "performance" in config:
+        perf = config["performance"]
+        if performance_check(perf, evidence.get("performance_baseline", {}), evidence.get("performance_current", {})):
+            return 1
+    code = run_gate(root, {"branch": identity["branch"], "head": identity["head"], "checks": checks}, True)
+    need(before == quality_fingerprint(root), "working tree changed during quality gate")
+    return code
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--flags", help="explicit path to reviewed local flag JSON")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("flags")
+    p = sub.add_parser("fingerprint")
+    p.add_argument("--root", required=True)
+    p = sub.add_parser("quality-gate")
+    p.add_argument("--root", required=True)
+    p.add_argument("--config", required=True)
+    p.add_argument("--evidence", required=True)
+    p.add_argument("--phase", choices=("verification", "release"), required=True)
+    p.add_argument("--execute", action="store_true")
+    p = sub.add_parser("performance-check")
+    p.add_argument("--config", required=True)
+    p.add_argument("--baseline", required=True)
+    p.add_argument("--current", required=True)
     p = sub.add_parser("scope-check")
     p.add_argument("--root", required=True)
     p.add_argument("--config", required=True)
@@ -381,6 +454,15 @@ def main(argv=None):
             print(json.dumps(flags, indent=2))
             return 0
         need(args.command == "staged-guard" or flags["features"]["runtime"], "optional runtime disabled; use approved project checks")
+        if args.command in ("fingerprint", "quality-gate", "performance-check"):
+            need(flags["features"]["quality_guardrails"], "quality_guardrails flag disabled")
+            if args.command == "fingerprint":
+                preflight(args.root)
+                print(quality_fingerprint(args.root))
+                return 0
+            if args.command == "performance-check":
+                return performance_check(read_json(args.config), read_json(args.baseline), read_json(args.current))
+            return quality_gate(args.root, read_json(args.config), read_json(args.evidence), args.execute, args.phase)
         if args.command in ("scope-check", "spec-check"):
             need(flags["features"]["quality_guardrails"], "quality_guardrails flag disabled")
             config = read_json(args.config)
