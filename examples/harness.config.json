@@ -1,7 +1,8 @@
 {
   "features": {
     "runtime": true,
-    "feedback_loop": false
+    "feedback_loop": false,
+    "quality_guardrails": false
   },
   "future": {
     "strict_handoff_v2": false

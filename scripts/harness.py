@@ -32,7 +32,7 @@ def read_json(path):
 
 def resolve_flags(config):
     """Only implemented flags are accepted; flags never grant permissions."""
-    defaults = {"features": {"runtime": True, "feedback_loop": False}, "future": {"strict_handoff_v2": False}}
+    defaults = {"features": {"runtime": True, "feedback_loop": False, "quality_guardrails": False}, "future": {"strict_handoff_v2": False}}
     need(not (set(config) - set(defaults)), "unknown flag group")
     for group, values in config.items():
         need(isinstance(values, dict), "flag group must be an object")
@@ -290,11 +290,58 @@ def staged_guard(root):
     print("PASS: staged filename policy only (not a secret-content scan).")
     return 0
 
+def scope_check(root, config):
+    root = Path(root).resolve(strict=True)
+    preflight(root, config.get("branch"))
+    base = config.get("baseline")
+    need(isinstance(base, str) and len(base) in (40, 64) and all(c in "0123456789abcdef" for c in base), "baseline must be full commit SHA")
+    need(git(root, "merge-base", base, "HEAD").decode().strip() == base, "baseline is not an ancestor")
+    allowed, protected = config.get("allowed_paths"), config.get("protected_paths", [])
+    for paths in (allowed, protected):
+        need(isinstance(paths, list) and all(nonempty(p) and not p.startswith("/") and "\\" not in p and ":" not in p and all(x not in ("", ".", "..") for x in p.rstrip("/").split("/")) for p in paths), "invalid scope paths")
+    need(bool(allowed), "empty allowed scope")
+    def matches(path, patterns):
+        return any(path == p or (p.endswith("/") and path.startswith(p)) for p in patterns)
+    changed = set()
+    for raw in (git(root, "diff", "--no-renames", "--name-only", "-z", base, "--"),
+                git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", base, "--"),
+                git(root, "ls-files", "--others", "--exclude-standard", "-z")):
+        changed.update(os.fsdecode(p) for p in raw.split(b"\\0") if p)
+    violations = sorted(p for p in changed if not matches(p, allowed) or matches(p, protected) or forbidden_staged(p))
+    print(json.dumps({"status": "FAIL" if violations else "PASS", "changed_count": len(changed), "violations": violations}, ensure_ascii=True))
+    return int(bool(violations))
+
+def spec_check(config, evidence, revision):
+    ids = config.get("acceptance_ids")
+    need(isinstance(ids, list) and bool(ids) and all(nonempty(x) for x in ids) and len(set(ids)) == len(ids), "invalid acceptance IDs")
+    need(nonempty(revision), "missing revision")
+    rows = evidence.get("checks")
+    need(isinstance(rows, list), "missing checks")
+    covered, failed = set(), set()
+    for row in rows:
+        need(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] in ids, "unknown acceptance ID")
+        need(row.get("status") in ("PASS", "FAIL", "WARN", "NOT VERIFIED"), "invalid status")
+        need(all(nonempty(row.get(k)) for k in ("revision", "evidence")), "missing evidence reference")
+        if row["revision"] != revision or row["status"] != "PASS":
+            failed.add(row["id"])
+        else:
+            covered.add(row["id"])
+    missing = sorted(set(ids) - covered)
+    print(json.dumps({"status": "FAIL" if missing or failed else "PASS", "missing": missing, "failed_or_stale": sorted(failed), "limitation": "reference coverage only; semantic evidence not verified"}))
+    return int(bool(missing or failed))
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--flags", help="explicit path to reviewed local flag JSON")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("flags")
+    p = sub.add_parser("scope-check")
+    p.add_argument("--root", required=True)
+    p.add_argument("--config", required=True)
+    p = sub.add_parser("spec-check")
+    p.add_argument("--config", required=True)
+    p.add_argument("--evidence", required=True)
+    p.add_argument("--revision", required=True)
     p = sub.add_parser("preflight")
     p.add_argument("--root", required=True)
     p.add_argument("--branch")
@@ -334,6 +381,12 @@ def main(argv=None):
             print(json.dumps(flags, indent=2))
             return 0
         need(args.command == "staged-guard" or flags["features"]["runtime"], "optional runtime disabled; use approved project checks")
+        if args.command in ("scope-check", "spec-check"):
+            need(flags["features"]["quality_guardrails"], "quality_guardrails flag disabled")
+            config = read_json(args.config)
+            if args.command == "scope-check":
+                return scope_check(args.root, config)
+            return spec_check(config, read_json(args.evidence), args.revision)
         if args.command == "preflight":
             print(json.dumps(preflight(args.root, args.branch, args.revision, args.artifacts)))
         elif args.command == "gate":
