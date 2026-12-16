@@ -306,7 +306,7 @@ def scope_check(root, config):
     for raw in (git(root, "diff", "--no-renames", "--name-only", "-z", base, "--"),
                 git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", base, "--"),
                 git(root, "ls-files", "--others", "--exclude-standard", "-z")):
-        changed.update(os.fsdecode(p) for p in raw.split(b"\\0") if p)
+        changed.update(os.fsdecode(p) for p in raw.split(b"\0") if p)
     violations = sorted(p for p in changed if not matches(p, allowed) or matches(p, protected) or forbidden_staged(p))
     print(json.dumps({"status": "FAIL" if violations else "PASS", "changed_count": len(changed), "violations": violations}, ensure_ascii=True))
     return int(bool(violations))
