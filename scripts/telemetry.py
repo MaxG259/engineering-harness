@@ -126,7 +126,40 @@ def finish(c,run):
             raise ValueError("missing completed usage")
         c.execute("UPDATE telemetry_runs SET closed=1 WHERE id=?",(run,))
 
-def export(c,run,store):
+def verify(c, run, root, inventory):
+    """Compare explicit coordinator inventory with captured completed turns."""
+    row = c.execute("SELECT sha FROM telemetry_runs WHERE id=?", (run,)).fetchone()
+    if not row:
+        raise ValueError("unknown run")
+    root = Path(root).resolve()
+    sha = subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"], text=True).strip()
+    clean = not subprocess.check_output(["git","-C",str(root),"status","--porcelain"], text=True).strip()
+    expected = json.loads(Path(inventory).read_text(encoding="utf-8"))
+    if not isinstance(expected,list) or not expected:
+        raise ValueError("nonempty independent turn inventory required")
+    keys = set()
+    for item in expected:
+        if not isinstance(item,dict) or set(item) != {"session","turn","agent"} or not all(isinstance(v,str) and v for v in item.values()):
+            raise ValueError("invalid inventory entry")
+        key = (item["session"],item["turn"],item["agent"])
+        if key in keys:
+            raise ValueError("duplicate inventory entry")
+        keys.add(key)
+    bound = set(c.execute("SELECT session,turn,agent FROM telemetry_bindings WHERE run=?", (run,)))
+    complete = set(c.execute("""SELECT DISTINCT b.session,b.turn,b.agent
+        FROM telemetry_bindings b JOIN telemetry_usage u USING(provider,session,turn)
+        JOIN telemetry_done d USING(provider,session,turn) WHERE b.run=?""",(run,)))
+    mismatch = c.execute("""SELECT COUNT(*) FROM telemetry_bindings b JOIN telemetry_usage u
+        USING(provider,session,turn) WHERE b.run=? AND b.expected_model != u.model""",(run,)).fetchone()[0]
+    return {"revision_matches":sha == row[0],"checkout_clean":clean,
+            "expected_turns":len(keys),"bound_turns":len(bound),"completed_turns":len(complete),
+            "missing_bindings":len(keys-bound),"unexpected_bindings":len(bound-keys),
+            "incomplete_turns":len(bound-complete),"model_mismatches":mismatch,
+            "inventory_matches":keys == bound == complete,
+            "ready_for_review":clean and sha == row[0] and keys == bound == complete and mismatch == 0,
+            "live_activation_proven":False}
+
+def export(c,run,store,retrospective=None):
     project,task,sha,cohort,closed=c.execute("SELECT project,task,sha,cohort,closed FROM telemetry_runs WHERE id=?",(run,)).fetchone()
     if not closed:
         raise ValueError("finish run first")
@@ -134,19 +167,37 @@ def export(c,run,store):
     metrics=dict.fromkeys(METRICS)
     for i,k in enumerate(("input_tokens","output_tokens","cached_input_tokens"),4):
         metrics[k]=sum(row[i] for row in rows)
-    return record(outside_git(str(store)),{"schema":1,"task_id":"task-"+opaque(project,task),"run_id":"taskrun-"+opaque(project,run),"harness_revision":sha,"cohort":"cohort-"+opaque(project,cohort),"metrics":metrics,"quality":dict.fromkeys(QUALITY),"patterns":[]})
+    observation={"schema":1,"task_id":"task-"+opaque(project,task),"run_id":"taskrun-"+opaque(project,run),"harness_revision":sha,"cohort":"cohort-"+opaque(project,cohort),"metrics":metrics,"quality":dict.fromkeys(QUALITY),"patterns":[]}
+    if retrospective is not None:
+        extra=json.loads(outside_git(str(retrospective)).read_text(encoding="utf-8"))
+        if not isinstance(extra,dict) or set(extra)!={"metrics","quality","patterns"} or not isinstance(extra["metrics"],dict):
+            raise ValueError("invalid retrospective fields")
+        allowed=set(METRICS)-{"input_tokens","output_tokens","cached_input_tokens"}
+        if not set(extra["metrics"]) <= allowed:
+            raise ValueError("retrospective cannot override measured tokens")
+        observation["metrics"].update(extra["metrics"])
+        observation["quality"]=extra["quality"]
+        observation["patterns"]=extra["patterns"]
+    return record(outside_git(str(store)),observation)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",required=True)
     s=p.add_subparsers(dest="cmd",required=True)
-    commands={"start":("run","project","task","cohort","root"),"stage":("run","phase"),"bind":("run","session","turn","agent","model"),"scan":("path","session"),"report":("run",),"finish":("run",),"export":("run","store")}
+    commands={"start":("run","project","task","cohort","root"),"stage":("run","phase"),"bind":("run","session","turn","agent","model"),"scan":("path","session"),"report":("run",),"verify":("run","root","inventory"),"finish":("run",),"export":("run","store")}
     for name,keys in commands.items():
         sub=s.add_parser(name)
         for key in keys:
             sub.add_argument("--"+key,required=True)
+        if name=="export":
+            sub.add_argument("--retrospective")
     a=p.parse_args()
     with connect(a.db) as c:
-        print(json.dumps(globals()[a.cmd](c,*(getattr(a,k) for k in commands[a.cmd]))))
+        args=[getattr(a,k) for k in commands[a.cmd]]
+        if a.cmd=="export": args.append(a.retrospective)
+        result=globals()[a.cmd](c,*args)
+        print(json.dumps(result))
+        if a.cmd=="verify" and not result["ready_for_review"]:
+            raise SystemExit(2)
 if __name__=="__main__":
     main()

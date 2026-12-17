@@ -18,3 +18,5 @@ Pass --flags before command when project uses runtime flags. Repeated identical 
 5. Record decision and rollback/migration notes in decision log. Re-evaluate old rules and remove stale/duplicated ones after review.
 
 The executable layer handles storage, deterministic recurrence analysis, proposal seeds and paired metric comparison. Actual telemetry capture, semantic diagnosis, code generation, fixture replay, independent review and PR are coordinator/agent-driven; no automatic scheduler, provider integration or Orca adapter. Verify local activation before claiming operational automation.
+
+For telemetry-enabled tasks use the combined retrospective export in docs/telemetry.md instead of separately recording the same run. Extract only evidenced metrics, quality and taxonomy codes from project CONTEXT.md and verification artifacts; keep evidence references locally in the project retrospective. Do not parse arbitrary prose as trusted metrics. Run analyze after recording; candidate patterns still require independent review.
