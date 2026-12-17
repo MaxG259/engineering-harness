@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 ROUTES = {
     "small": ("spec", "implementation", "verification", "finish"),
@@ -91,7 +92,27 @@ def preflight(root, branch=None, revision=None, artifacts=None):
     dirty = bool(git(root, "status", "--porcelain=v1", "--untracked-files=normal"))
     return {"branch": current, "head": head, "dirty": dirty}
 
-def run_gate(root, config, execute=False, show_output=False):
+def gate_directory(path):
+    base = Path(path).resolve(strict=True)
+    need(base.is_dir() and (os.name != "nt" or base.drive.lower() == "e:"),
+         "expected an existing external directory on E: on Windows")
+    return Path(tempfile.mkdtemp(prefix="gate-", dir=outside_git(base)))
+
+def save_report(directory, report):
+    pending = directory / "report.tmp"
+    pending.write_text(json.dumps(report, separators=(",", ":")), encoding="utf-8")
+    pending.replace(directory / "report.json")
+
+def show_tail(path, size):
+    with path.open("rb") as stream:
+        stream.seek(max(0, stream.seek(0, os.SEEK_END) - size))
+        print(path.name, json.dumps(stream.read(size).decode("utf-8", "replace")))
+
+def run_gate(root, config, execute=False, show_output=False, *,
+             log_dir=None, tail_bytes=0, revision=None):
+    need(0 <= tail_bytes <= 4096 and (not tail_bytes or log_dir),
+         "--tail-bytes requires --log-dir and must be 0..4096")
+    need(not (show_output and log_dir), "choose --show-output or --log-dir")
     need(execute, "gate execution requires --execute and a reviewed config")
     identity = preflight(root, config.get("branch"), config.get("head"))
     checks = config.get("checks")
@@ -106,30 +127,77 @@ def run_gate(root, config, execute=False, show_output=False):
         need(type(timeout) is int and 1 <= timeout <= 86400, "invalid timeout")
         ids.add(name)
     print(json.dumps({"checkout": identity}))
-    failed = False
-    for step in checks:
+    directory = gate_directory(log_dir) if log_dir is not None else None
+    if directory:
+        report = {"revision": revision or quality_fingerprint(root), "status": "INCOMPLETE",
+                  "checks": [{"id": step["id"], "status": "NOT_RUN", "exit_code": None,
+                              "duration_ms": None} for step in checks]}
+        save_report(directory, report)
+        print("Report:", directory / "report.json", flush=True)
+    failed = interrupted = False
+    for index, step in enumerate(checks):
         before = preflight(root)
         if before["head"] != identity["head"] or before["branch"] != identity["branch"]:
             print("FAIL: checkout identity changed; remaining checks not run")
-            return 1
+            failed = True
+            break
+        code = None
+        started = time.monotonic()
+        paths = []
         try:
-            p = subprocess.run(step["argv"], cwd=Path(root).resolve(), shell=False,
-                               timeout=step.get("timeout", 600), check=False,
-                               stdout=None if show_output else subprocess.DEVNULL,
-                               stderr=None if show_output else subprocess.DEVNULL)
-            code = p.returncode
-            print(f'{step["id"]}: {"PASS" if code == 0 else "FAIL"} (exit {code})', flush=True)
-            failed |= code != 0
-        except subprocess.TimeoutExpired:
-            print(f'{step["id"]}: FAIL (timeout)', flush=True)
-            failed = True
+            with contextlib.ExitStack() as stack:
+                outputs = [None if show_output else subprocess.DEVNULL] * 2
+                if directory:
+                    paths = [directory / f"{index}.{kind}.log" for kind in ("stdout", "stderr")]
+                    outputs = [stack.enter_context(path.open("xb")) for path in paths]
+                try:
+                    code = subprocess.run(step["argv"], cwd=Path(root).resolve(), shell=False,
+                                          timeout=step.get("timeout", 600), check=False,
+                                          stdout=outputs[0], stderr=outputs[1]).returncode
+                    status = "PASS" if code == 0 else "FAIL"
+                except subprocess.TimeoutExpired:
+                    status = "TIMEOUT"
+                except (OSError, ValueError):
+                    status = "UNAVAILABLE"
+                except KeyboardInterrupt:
+                    status = "INTERRUPTED"
+                    interrupted = True
+                if directory:
+                    for stream in outputs:
+                        os.fsync(stream.fileno())
+            if tail_bytes and status != "PASS":
+                for path in paths:
+                    show_tail(path, tail_bytes)
         except OSError:
-            print(f'{step["id"]}: FAIL (command unavailable)', flush=True)
-            failed = True
+            status = "LOG_ERROR"
+        elapsed = round((time.monotonic() - started) * 1000)
+        if directory:
+            report["checks"][index].update(status=status, exit_code=code, duration_ms=elapsed,
+                                           logs=[p.name for p in paths if p.is_file()])
+            save_report(directory, report)
+        detail = f"exit {code}" if status in ("PASS", "FAIL") else status.lower()
+        if status == "UNAVAILABLE":
+            detail = "command unavailable"
+        print(f'{step["id"]}: {"PASS" if status == "PASS" else "FAIL"} ({detail})', flush=True)
+        failed |= status != "PASS"
+        if directory and status in ("TIMEOUT", "INTERRUPTED"):
+            print("Check for surviving child processes before retrying.")
+            break
+        if interrupted or status == "LOG_ERROR":
+            break
     after = preflight(root)
     if after["head"] != identity["head"] or after["branch"] != identity["branch"]:
         print("FAIL: checkout identity changed during checks")
         failed = True
+    if directory:
+        report["end_revision"] = quality_fingerprint(root)
+        if report["revision"] != report["end_revision"]:
+            print("FAIL: working tree changed during checks")
+            failed = True
+        report["status"] = "INTERRUPTED" if interrupted else ("FAIL" if failed else "PASS")
+        save_report(directory, report)
+    if interrupted:
+        return 130
     # Dirty flags alone do not prove identical contents. Human/CI verifies the actual diff.
     print("Gate result applies only to the commands executed; verify the current diff.")
     return 1 if failed else 0
@@ -368,7 +436,7 @@ def quality_fingerprint(root):
             h.update(raw + b"\0" + hashlib.sha256(p.read_bytes()).digest())
     return h.hexdigest()
 
-def quality_gate(root, config, evidence, execute, phase):
+def quality_gate(root, config, evidence, execute, phase, log_dir=None, tail_bytes=0):
     need(execute, "quality gate requires --execute and reviewed config")
     identity = preflight(root, config.get("branch"))
     before = quality_fingerprint(root)
@@ -387,7 +455,10 @@ def quality_gate(root, config, evidence, execute, phase):
         perf = config["performance"]
         if performance_check(perf, evidence.get("performance_baseline", {}), evidence.get("performance_current", {})):
             return 1
-    code = run_gate(root, {"branch": identity["branch"], "head": identity["head"], "checks": checks}, True)
+    code = run_gate(root, {"branch": identity["branch"], "head": identity["head"], "checks": checks}, True,
+                    log_dir=log_dir, tail_bytes=tail_bytes, revision=before)
+    if log_dir is not None:
+        return code
     need(before == quality_fingerprint(root), "working tree changed during quality gate")
     return code
 
@@ -403,7 +474,7 @@ def main(argv=None):
     p.add_argument("--config", required=True)
     p.add_argument("--evidence", required=True)
     p.add_argument("--phase", choices=("verification", "release"), required=True)
-    p.add_argument("--execute", action="store_true")
+    quality_parser = p
     p = sub.add_parser("performance-check")
     p.add_argument("--config", required=True)
     p.add_argument("--baseline", required=True)
@@ -423,7 +494,10 @@ def main(argv=None):
     p = sub.add_parser("gate")
     p.add_argument("--root", required=True)
     p.add_argument("--config", required=True)
-    p.add_argument("--execute", action="store_true")
+    for gate_parser in (p, quality_parser):
+        gate_parser.add_argument("--execute", action="store_true")
+        gate_parser.add_argument("--log-dir")
+        gate_parser.add_argument("--tail-bytes", type=int, default=0)
     p.add_argument("--show-output", action="store_true")
     p = sub.add_parser("validate")
     p.add_argument("kind", choices=("packet", "handoff"))
@@ -462,7 +536,8 @@ def main(argv=None):
                 return 0
             if args.command == "performance-check":
                 return performance_check(read_json(args.config), read_json(args.baseline), read_json(args.current))
-            return quality_gate(args.root, read_json(args.config), read_json(args.evidence), args.execute, args.phase)
+            return quality_gate(args.root, read_json(args.config), read_json(args.evidence), args.execute, args.phase,
+                                args.log_dir, args.tail_bytes)
         if args.command in ("scope-check", "spec-check"):
             need(flags["features"]["quality_guardrails"], "quality_guardrails flag disabled")
             config = read_json(args.config)
@@ -472,7 +547,8 @@ def main(argv=None):
         if args.command == "preflight":
             print(json.dumps(preflight(args.root, args.branch, args.revision, args.artifacts)))
         elif args.command == "gate":
-            return run_gate(args.root, read_json(args.config), args.execute, args.show_output)
+            return run_gate(args.root, read_json(args.config), args.execute, args.show_output,
+                            log_dir=args.log_dir, tail_bytes=args.tail_bytes)
         elif args.command == "validate":
             print(validate(args.kind, read_json(args.file), flags["future"]["strict_handoff_v2"]))
         elif args.command == "staged-guard":
@@ -480,6 +556,8 @@ def main(argv=None):
         else:
             return update_state(args, flags["features"]["feedback_loop"])
         return 0
+    except KeyboardInterrupt:
+        return 130
     except (Invalid, OSError, json.JSONDecodeError, UnicodeError) as exc:
         print(f"FAIL: {exc if isinstance(exc, Invalid) else 'invalid local file or environment'}", file=sys.stderr)
         return 2
