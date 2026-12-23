@@ -12,3 +12,5 @@ Update at meaningful transitions; do not copy chat transcripts.
 Pinned Harness revision / active profile and selected skill references:
 Acceptance coverage and evidence references / current diff fingerprint:
 Context checkpoint reason / minimal resume inputs / unresolved risks:
+
+Current requirements delta (only when changed): decision source/revision, owner, added/changed/removed acceptance IDs and affected packets. Mark superseded decisions in history and link to the current spec.
