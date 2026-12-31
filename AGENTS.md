@@ -29,3 +29,5 @@ For explicitly enabled feedback_loop pilot, use docs/runtime.md managed result c
 Deterministic First, AI When Necessary: prefer native executable checks and compact evidence; for approved quality_guardrails pilot load docs/quality-guardrails.md. Reuse independent reviewer for spec coverage.
 
 For enabled quality_guardrails load docs/factory-quality.md at Planning/Verification/Finish; use project-native regression/release checks and optional measured performance budgets.
+
+At handoff, compaction, suspected context loss or session change, apply the resume check in rules/efficiency.md with templates/state.md. For UI acceptance use the correction loop in rules/frontend.md before declaring completion.

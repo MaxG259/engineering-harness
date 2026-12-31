@@ -387,6 +387,13 @@ def spec_check(config, evidence, revision):
     need(nonempty(revision), "missing revision")
     rows = evidence.get("checks")
     need(isinstance(rows, list), "missing checks")
+    visual = config.get("visual_checks", {})
+    need(isinstance(visual, dict), "invalid visual checks")
+    for key, scenarios in visual.items():
+        need(key in ids and isinstance(scenarios, dict) and bool(scenarios)
+             and all(nonempty(name) and nonempty(size) for name, size in scenarios.items()), "invalid visual scenarios")
+    captures = {}
+    pending = {key: set(scenarios) for key, scenarios in visual.items()}
     covered, failed = set(), set()
     for row in rows:
         need(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] in ids, "unknown acceptance ID")
@@ -396,6 +403,19 @@ def spec_check(config, evidence, revision):
             failed.add(row["id"])
         else:
             covered.add(row["id"])
+            if row["id"] in visual and "scenario" in row:
+                key = row["id"]
+                need(nonempty(row["scenario"]) and row["scenario"] in visual[key], "unexpected visual scenario")
+                need(all(nonempty(row.get(field)) for field in ("reference", "viewport", "inspection")),
+                     "missing visual inspection details")
+                size = visual[key][row["scenario"]]
+                need(row["viewport"] == size, "unexpected visual viewport")
+                need(captures.setdefault(row["evidence"], size) == size, "capture reused across viewports")
+                pending[key].discard(row["scenario"])
+    for key, remaining in pending.items():
+        if remaining:
+            failed.add(key)
+            print(json.dumps({"id": key, "missing_visual": sorted(remaining)}), file=sys.stderr)
     missing = sorted(set(ids) - covered)
     print(json.dumps({"status": "FAIL" if missing or failed else "PASS", "missing": missing, "failed_or_stale": sorted(failed), "limitation": "reference coverage only; semantic evidence not verified"}))
     return int(bool(missing or failed))

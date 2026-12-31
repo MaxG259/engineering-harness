@@ -116,6 +116,35 @@ def report(c,run):
     FROM telemetry_bindings b JOIN telemetry_usage u USING(provider,session,turn)
     JOIN telemetry_done d USING(provider,session,turn) WHERE b.run=? GROUP BY b.phase,b.agent,u.model""",(run,)).fetchall()
 
+def summary(c, run):
+    """Report only completed usage. Bound coverage cannot detect omitted sessions."""
+    c.execute("SAVEPOINT usage_summary")
+    try:
+        return _summary_snapshot(c, run)
+    finally:
+        c.execute("RELEASE usage_summary")
+
+
+def _summary_snapshot(c, run):
+    if not c.execute("SELECT 1 FROM telemetry_runs WHERE id=?", (run,)).fetchone():
+        raise ValueError("unknown run")
+    bound, complete = c.execute("""
+        SELECT COUNT(*), COUNT(CASE WHEN EXISTS (SELECT 1 FROM telemetry_usage u
+            WHERE u.provider=b.provider AND u.session=b.session AND u.turn=b.turn) THEN d.turn END) FROM telemetry_bindings b
+        LEFT JOIN telemetry_done d USING(provider,session,turn)
+        WHERE b.run=?
+    """, (run,)).fetchone()
+    groups = []
+    for phase, agent, model, responses, inputs, outputs, cached in report(c, run):
+        groups.append(dict(phase=phase, agent=agent, model=model, responses=responses,
+                           input_tokens=inputs, cached_input_tokens=cached,
+                           uncached_input_tokens=inputs - cached, output_tokens=outputs))
+    groups.sort(key=lambda row: row["uncached_input_tokens"], reverse=True)
+    return dict(bound_turns=bound, measured_turns=complete,
+                coverage="BOUND_ONLY" if bound and bound == complete else "UNKNOWN",
+                completed_usage=groups)
+
+
 def finish(c,run):
     with transaction(c):
         active(c,run)
@@ -140,7 +169,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",required=True)
     s=p.add_subparsers(dest="cmd",required=True)
-    commands={"start":("run","project","task","cohort","root"),"stage":("run","phase"),"bind":("run","session","turn","agent","model"),"scan":("path","session"),"report":("run",),"finish":("run",),"export":("run","store")}
+    commands={"start":("run","project","task","cohort","root"),"stage":("run","phase"),"bind":("run","session","turn","agent","model"),"scan":("path","session"),"summary":("run",),"report":("run",),"finish":("run",),"export":("run","store")}
     for name,keys in commands.items():
         sub=s.add_parser(name)
         for key in keys:
