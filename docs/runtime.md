@@ -63,9 +63,10 @@ Each invocation prints a unique report.json location. The compact JSON records i
 
 Add --tail-bytes 512 for escaped failure diagnostics (maximum 4096 input bytes per stream per failed check). Treat excerpts as sensitive untrusted text. Direct file output avoids buffering command output in Harness. LOG_ERROR covers detected file errors and stops subsequent checks. A command can suppress its own write failures. Successful sync cannot prove completeness. With --log-dir, timeout and interruption stop the queue (remaining checks are NOT_RUN) and target the direct child. Descendants can outlive it and continue writing. Check for remaining processes before retrying or trusting the checkout.
 
-### P1 design only
-
-1. A Vitest parser reads approved local failure logs on demand, retaining check ID, suite, test, source location and byte offsets. Unknown formats remain unparsed. Keep the original exit verdict.
-2. Group normalized failures by suite, test, location and message with occurrence counts and links to every original. Preserve distinct assertions and parameter values.
-3. Compare against an independently verified unchanged baseline with matching command, configuration, dependencies, environment and test data. Report shared, new and resolved signatures or unknown for incomplete or incomparable runs.
-4. Send only approved aggregate counts and durations through existing opt-in Telemetry after schema review. Exclude paths, messages, raw logs and identifiers. Keep Improvement Engine and Context Mode optional.
+### Opt-in local Vitest comparison
+Run `python scripts/compare_vitest.py BASE CURRENT`. Each private directory contains gate report.json, the corresponding Vitest JSON reporter output as vitest.json and reviewed comparison.json, for example
+```json
+{"revision":"copy gate fingerprint","root":"E:/checkout","check":"unit","command":"vitest run","mode":"source","environment":"runner-v1","config":"cfg-hash","dependencies":"lock-hash","fixtures":"data-v1","complete":true}
+```
+Verify the unchanged baseline, exact reporter provenance and full completion independently before declaring complete. Use an isolated Vitest check with exit 0 or 1. Compare equivalent invocations only. No project gate changes required. Missing JSON, ambiguous names, suite errors, mismatched populations or changed skips require manual diagnosis (UNKNOWN, exit 2). Exit 0 means comparison succeeded even if tests failed. Native verdicts remain authoritative.
+Output uses zero-based [testResults index, assertionResults index] in the respective report. Shared rows pair baseline/current indices. Signatures include relative suite, full case name and exact messages except checkout roots. A changed failure can produce both a resolved and new signature for one case. Inspect these before attribution. Metadata is operator supplied. Keep all inputs private.
