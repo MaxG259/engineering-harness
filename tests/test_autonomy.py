@@ -13,6 +13,23 @@ import telemetry
 
 
 class AutonomyTests(unittest.TestCase):
+    def test_readback_requires_live_matching_fields(self):
+        expected = {"days": 5, "discount": None, "enabled": False}
+        config = {"acceptance_ids": ["save"], "readback_checks": {
+            "save": {"environment": "qa", "expected": expected}}}
+        saved = dict(id="save", status="PASS", revision="r", evidence="write")
+        live = dict(saved, environment="qa", mode="live", readback=expected, evidence="get")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            def verify(*rows):
+                return harness.spec_check(config, {"checks": [saved, *rows]}, "r")
+            self.assertEqual(verify(live), 0)
+            self.assertEqual(verify(), 1)
+            for change in (dict(mode="fixture"), dict(environment="other"), dict(revision="old"),
+                           dict(readback=dict(expected, days=None)), dict(readback=dict(expected, enabled=0)),
+                           dict(readback={"days": 5, "enabled": False})):
+                self.assertEqual(verify(dict(live, **change)), 1)
+            self.assertEqual(verify(live, dict(live, mode="intercepted")), 1)
+
     def test_visual_recheck(self):
         config = {"acceptance_ids": ["a"], "visual_checks": {"a": {"menu": "390", "return": "1440"}}}
         mobile = dict(id="a", scenario="menu", status="PASS", revision="r", viewport="390",

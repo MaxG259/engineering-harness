@@ -381,6 +381,14 @@ def scope_check(root, config):
     print(json.dumps({"status": "FAIL" if violations else "PASS", "changed_count": len(changed), "violations": violations}, ensure_ascii=True))
     return int(bool(violations))
 
+def canonical_readback(fields):
+    # JSON distinguishes false from 0 and an absent key from an explicit null.
+    try:
+        return json.dumps(fields, sort_keys=True, allow_nan=False)
+    except ValueError as exc:
+        raise Invalid("invalid readback value") from exc
+
+
 def spec_check(config, evidence, revision):
     ids = config.get("acceptance_ids")
     need(isinstance(ids, list) and bool(ids) and all(nonempty(x) for x in ids) and len(set(ids)) == len(ids), "invalid acceptance IDs")
@@ -392,6 +400,13 @@ def spec_check(config, evidence, revision):
     for key, scenarios in visual.items():
         need(key in ids and isinstance(scenarios, dict) and bool(scenarios)
              and all(nonempty(name) and nonempty(size) for name, size in scenarios.items()), "invalid visual scenarios")
+    readbacks = config.get("readback_checks", {})
+    need(isinstance(readbacks, dict), "invalid readback checks")
+    for key, check in readbacks.items():
+        need(key in ids and isinstance(check, dict) and nonempty(check.get("environment"))
+             and isinstance(check.get("expected"), dict) and bool(check["expected"])
+             and all(nonempty(field) for field in check["expected"]), "invalid readback requirement")
+    missing_readbacks = set(readbacks)
     captures = {}
     pending = {key: set(scenarios) for key, scenarios in visual.items()}
     covered, failed = set(), set()
@@ -403,6 +418,16 @@ def spec_check(config, evidence, revision):
             failed.add(row["id"])
         else:
             covered.add(row["id"])
+            if "readback" in row and row["id"] in readbacks:
+                key = row["id"]
+                requirement = readbacks[key]
+                observed = row["readback"]
+                need(isinstance(observed, dict), "invalid readback")
+                if (row.get("mode") != "live" or row.get("environment") != requirement["environment"]
+                        or canonical_readback(observed) != canonical_readback(requirement["expected"])):
+                    failed.add(key)
+                else:
+                    missing_readbacks.discard(key)
             if row["id"] in visual and "scenario" in row:
                 key = row["id"]
                 need(nonempty(row["scenario"]) and row["scenario"] in visual[key], "unexpected visual scenario")
@@ -416,6 +441,9 @@ def spec_check(config, evidence, revision):
         if remaining:
             failed.add(key)
             print(json.dumps({"id": key, "missing_visual": sorted(remaining)}), file=sys.stderr)
+    if missing_readbacks:
+        failed.update(missing_readbacks)
+        print(json.dumps({"missing_readback": sorted(missing_readbacks)}), file=sys.stderr)
     missing = sorted(set(ids) - covered)
     print(json.dumps({"status": "FAIL" if missing or failed else "PASS", "missing": missing, "failed_or_stale": sorted(failed), "limitation": "reference coverage only; semantic evidence not verified"}))
     return int(bool(missing or failed))
@@ -522,6 +550,7 @@ def main(argv=None):
     p = sub.add_parser("validate")
     p.add_argument("kind", choices=("packet", "handoff"))
     p.add_argument("file")
+    p.add_argument("--root", help="compare handoff revision with the current checkout fingerprint")
     p = sub.add_parser("staged-guard")
     p.add_argument("--root", required=True)
     for command in ("init", "next", "advance", "rewind", "result"):
@@ -570,7 +599,15 @@ def main(argv=None):
             return run_gate(args.root, read_json(args.config), args.execute, args.show_output,
                             log_dir=args.log_dir, tail_bytes=args.tail_bytes)
         elif args.command == "validate":
-            print(validate(args.kind, read_json(args.file), flags["future"]["strict_handoff_v2"]))
+            data = read_json(args.file)
+            message = validate(args.kind, data, flags["future"]["strict_handoff_v2"])
+            if args.root is not None:
+                need(args.kind == "handoff", "--root requires a handoff")
+                need(flags["features"]["quality_guardrails"], "quality_guardrails flag disabled")
+                preflight(args.root)
+                need(data["revision"] == quality_fingerprint(args.root), "stale handoff fingerprint")
+                print("Handoff fingerprint matches the checkout.")
+            print(message)
         elif args.command == "staged-guard":
             return staged_guard(args.root)
         else:

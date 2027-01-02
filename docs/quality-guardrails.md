@@ -7,6 +7,13 @@ Freeze acceptance_ids in reviewed config. Run spec-check --config FILE --evidenc
 ## Next approved phases
 Regression: reproduce bugs with failing-before/passing-after tests where feasible; project-native unit/integration/E2E, adjacent flows, no weakened assertions. Performance: agree metric, workload, environment, baseline and budget; repeat measurements, distinguish noise; no universal thresholds. Release: approved staging/production-like critical flows, security, migration/rollback readiness, liveness/readiness and post-deploy smoke, separate authorization for writes/deploy. Use existing gate config and CI; QA reviewer only when risk justifies. Spec Kit: evaluate upstream version and selectively adopt consistency checks; no installation yet. Factory evals: existing Improvement Engine, compare quality and actual cost. These phases are policy/roadmap, not new executable integrations.
 
+## Optional persistence checks
+For a risky write, add `"readback_checks":{"AC2":{"environment":"qa","expected":{"days":5}}}` to the reviewed config. Use synthetic values on an authorized disposable record. After the write, read the same record independently in the target environment. Project only the selected fields from the response, preserving missing keys and nulls. Include a separate row in checks, for example
+
+`{"id":"AC2","revision":"current-fingerprint","status":"PASS","evidence":"local-get-result","mode":"live","environment":"qa","readback":{"days":5}}`
+
+The selected JSON must match exactly, ignoring object key order. Keep fixture and write results in ordinary rows without the readback field. Missing, stale, intercepted or mismatched readback blocks this ID. The CLI compares supplied observations offline. The reviewer verifies provenance, record identity and cleanup. Keep sensitive data out of evidence.
+
 ## Optional visual checks
 In the reviewed spec-check config add `"visual_checks":{"AC1":{"mobile-menu-open":"390x844","desktop-return":"1440x900"}}` for risky acceptance IDs. Agree scenarios including the adjacent check before verification. For each required scenario use an ordinary checks row, for example
 `{"id":"AC1","scenario":"mobile-menu-open","revision":"current-fingerprint","status":"PASS","evidence":"render.png","reference":"approved screen v2","viewport":"390x844","inspection":"Menu stays mounted and Escape closes the top layer."}`

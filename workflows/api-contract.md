@@ -1,4 +1,6 @@
 # Frontend-driven API-first (for UI-led features)
+For persistence-sensitive writes, plan an independent read of the saved record. Where enabled, bind the required fields to [readback checks](../docs/quality-guardrails.md#optional-persistence-checks).
+
 Start with user scenario, UI states and acceptance criteria. Identify needed data, existing entities and existing endpoints; research comparable products without guessing their internal design. Define missing contracts incrementally: endpoint/method, request, response, types/nullability, errors, access, pagination and side effects. Confirm business rules with owner; server owns validation, authorization and integrity. Implement a small vertical slice UI/API/domain/storage/verification, reuse CMS or framework capabilities where sufficient. Record unknowns, owner and required real integration evidence. Do not design entire backend or add infrastructure ahead of validated needs.
 
 For each changed operation use the existing task state to distinguish agreed contract, reported deployment and behavior observed in the target environment. Link the schema/decision and one representative runtime observation (including feature flags, role or error path when relevant). Unknowns keep only dependent acceptance IDs blocked. Reconcile drift with the contract owner before implementing an unconfirmed transition.
