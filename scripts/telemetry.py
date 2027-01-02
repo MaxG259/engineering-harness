@@ -116,14 +116,15 @@ def report(c,run):
     FROM telemetry_bindings b JOIN telemetry_usage u USING(provider,session,turn)
     JOIN telemetry_done d USING(provider,session,turn) WHERE b.run=? GROUP BY b.phase,b.agent,u.model""",(run,)).fetchall()
 
-def finish(c,run):
+def finish(c, run, root, inventory):
     with transaction(c):
         active(c,run)
-        rows=c.execute("""SELECT b.turn FROM telemetry_bindings b WHERE b.run=? AND
-        (NOT EXISTS(SELECT 1 FROM telemetry_done d WHERE d.provider=b.provider AND d.session=b.session AND d.turn=b.turn)
-        OR NOT EXISTS(SELECT 1 FROM telemetry_usage u WHERE u.provider=b.provider AND u.session=b.session AND u.turn=b.turn))""",(run,)).fetchall()
-        if rows or not report(c,run):
+        # Recheck under the write lock so a new binding cannot slip past verify.
+        result = verify(c, run, root, inventory)
+        if result["incomplete_turns"]:
             raise ValueError("missing completed usage")
+        if not result["ready_for_review"]:
+            raise ValueError("telemetry verification failed, run verify for details")
         c.execute("UPDATE telemetry_runs SET closed=1 WHERE id=?",(run,))
 
 def verify(c, run, root, inventory):
@@ -134,16 +135,18 @@ def verify(c, run, root, inventory):
     root = Path(root).resolve()
     sha = subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"], text=True).strip()
     clean = not subprocess.check_output(["git","-C",str(root),"status","--porcelain"], text=True).strip()
-    expected = json.loads(Path(inventory).read_text(encoding="utf-8"))
+    expected = json.loads(outside_git(str(inventory)).read_text(encoding="utf-8"))
     if not isinstance(expected,list) or not expected:
         raise ValueError("nonempty independent turn inventory required")
     keys = set()
+    seen = set()
     for item in expected:
-        if not isinstance(item,dict) or set(item) != {"session","turn","agent"} or not all(isinstance(v,str) and v for v in item.values()):
+        if not isinstance(item,dict) or set(item) != {"session","turn","agent"} or not all(isinstance(v,str) and v.strip() for v in item.values()):
             raise ValueError("invalid inventory entry")
         key = (item["session"],item["turn"],item["agent"])
-        if key in keys:
+        if key[:2] in seen:
             raise ValueError("duplicate inventory entry")
+        seen.add(key[:2])
         keys.add(key)
     bound = set(c.execute("SELECT session,turn,agent FROM telemetry_bindings WHERE run=?", (run,)))
     complete = set(c.execute("""SELECT DISTINCT b.session,b.turn,b.agent
@@ -184,7 +187,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",required=True)
     s=p.add_subparsers(dest="cmd",required=True)
-    commands={"start":("run","project","task","cohort","root"),"stage":("run","phase"),"bind":("run","session","turn","agent","model"),"scan":("path","session"),"report":("run",),"verify":("run","root","inventory"),"finish":("run",),"export":("run","store")}
+    commands={"start":("run","project","task","cohort","root"),"stage":("run","phase"),"bind":("run","session","turn","agent","model"),"scan":("path","session"),"report":("run",),"verify":("run","root","inventory"),"finish":("run","root","inventory"),"export":("run","store")}
     for name,keys in commands.items():
         sub=s.add_parser(name)
         for key in keys:

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import harness as h
@@ -25,6 +26,97 @@ class RuntimeTests(unittest.TestCase):
         git("config", "user.name", "Test")
         git("config", "user.email", "test@example.invalid")
         git("commit", "--allow-empty", "-m", "baseline")
+
+    def capture(self, *commands, tail=0):
+        checks = [{"id": f"../{i}", "argv": [sys.executable, "-c", command] if command
+                   else [str(self.base / "missing")], "timeout": 1 if "sleep" in command else 20}
+                  for i, command in enumerate(commands)]
+        config = self.base / "config.json"
+        config.write_text(json.dumps({"checks": checks}), encoding="utf-8")
+        output = io.StringIO()
+        # Windows CI may lack E:. Substitute only the directory allocation in that case.
+        with contextlib.ExitStack() as stack:
+            if os.name == "nt" and self.base.drive.lower() != "e:":
+                folder = self.base / "gate-ci"
+                folder.mkdir()
+                stack.enter_context(mock.patch.object(h, "gate_directory", return_value=folder))
+            stack.enter_context(contextlib.redirect_stdout(output))
+            result = h.main(["gate", "--root", str(self.repo), "--config", str(config),
+                             "--execute", "--log-dir", str(self.base), "--tail-bytes", str(tail)])
+        if result == 2:
+            return result, None, None, output.getvalue()
+        folder, = self.base.glob("gate-*")
+        report = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+        return result, report, folder, output.getvalue()
+
+    def test_capture_pass(self):
+        result, report, folder, output = self.capture("import sys; print('private'); print('err', file=sys.stderr)")
+        self.assertEqual((result, report["status"]), (0, "PASS"))
+        self.assertEqual(report["revision"], h.quality_fingerprint(self.repo))
+        check, = report["checks"]
+        self.assertEqual(check["exit_code"], 0)
+        self.assertGreaterEqual(check["duration_ms"], 0)
+        self.assertEqual([(folder / name).read_text().strip() for name in check["logs"]], ["private", "err"])
+        self.assertNotIn("private", output + json.dumps(report))
+
+    def test_capture_failures(self):
+        result, report, folder, output = self.capture(
+            "import sys; sys.stdout.buffer.write(b'x'*2000000+b'end'); sys.exit(7)",
+            "", "import time; time.sleep(20)", "pass", tail=8)
+        self.assertEqual((result, report["status"]), (1, "FAIL"))
+        self.assertEqual([(c["status"], c["exit_code"]) for c in report["checks"]],
+                         [("FAIL", 7), ("UNAVAILABLE", None), ("TIMEOUT", None), ("NOT_RUN", None)])
+        self.assertEqual((folder / "0.stdout.log").stat().st_size, 2000003)
+        self.assertIn("xxxxxend", output)
+        self.assertNotIn("xxxxxx", output)
+
+    def test_capture_dirty_change(self):
+        path = self.repo / "tracked"
+        path.write_bytes(b"base")
+        subprocess.run(["git", "-C", str(self.repo), "add", "tracked"], check=True)
+        path.write_bytes(b"dirty")
+        result, report, _, _ = self.capture("from pathlib import Path; Path('tracked').write_bytes(b'changed')")
+        self.assertEqual((result, report["checks"][0]["exit_code"]), (1, 0))
+        self.assertNotEqual(report["revision"], report["end_revision"])
+
+    def test_capture_log_error(self):
+        with mock.patch.object(h.os, "fsync", side_effect=OSError):
+            result, report, _, _ = self.capture("pass", "pass")
+        self.assertEqual(result, 1)
+        self.assertEqual([x["status"] for x in report["checks"]], ["LOG_ERROR", "NOT_RUN"])
+
+    def test_report_replace_error(self):
+        with mock.patch.object(Path, "replace", side_effect=OSError), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.capture("pass")[0], 2)
+        self.assertFalse(list(self.base.glob("gate-*/report.json")))
+
+    def test_quality_capture(self):
+        revision = h.quality_fingerprint(self.repo)
+        config = dict(baseline=h.preflight(self.repo)["head"], allowed_paths=["src/"],
+                      acceptance_ids=["A"], gate_groups={"regression": [
+                          {"id": "single", "argv": [sys.executable, "-c", "pass"]}]})
+        evidence = dict(revision=revision, checks=[
+            dict(id="A", status="PASS", revision=revision, evidence="ref")])
+        directory = self.base / "quality"
+        directory.mkdir()
+        with mock.patch.object(h, "gate_directory", return_value=directory), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.quality_gate(self.repo, config, evidence, True,
+                                            "verification", self.base), 0)
+        report = json.loads((directory / "report.json").read_text())
+        self.assertEqual((report["revision"], report["status"]), (revision, "PASS"))
+
+    def test_capture_interrupt(self):
+        original = subprocess.run
+        def interrupt(argv, **kwargs):
+            if argv[0] == sys.executable:
+                raise KeyboardInterrupt
+            return original(argv, **kwargs)
+        with mock.patch.object(subprocess, "run", side_effect=interrupt):
+            result, report, _, _ = self.capture("pass", "pass")
+        self.assertEqual((result, report["status"]), (130, "INTERRUPTED"))
+        self.assertEqual(report["checks"][1]["status"], "NOT_RUN")
 
     def test_preflight(self):
         result = h.preflight(self.repo, artifacts=self.base / "local")

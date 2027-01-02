@@ -1,51 +1,100 @@
+<div align="center">
+
 # Engineering Harness
 
-Публичный журнал и набор постепенно проверяемых инженерных практик для разработки с AI-агентами.
+**A project-first framework for AI-assisted software engineering.**
 
-## Статус
+Clear specifications. Controlled execution. Verifiable outcomes. Continuous improvement.
 
-Это пилот, а не готовая Software Factory. Рабочий процесс ведётся вручную: напрямую в IDE или через штатную Orca Orchestration, когда делегирование оправдано. Добавлен экспериментальный опциональный локальный runtime: preflight, gate, проверка формы handoff и task packet, журнал этапов, пример Git hook и CI-тесты. Автоматического запуска агентов нет. Наблюдения из одного проекта считаются гипотезами, пока не подтверждены новыми задачами.
+[Getting started](docs/setup.md) · [Workflow](workflows/lifecycle.md) · [Runtime](docs/runtime.md) · [Evaluation](workflows/harness-evals.md)
 
-## Принципы текущего пилота
+</div>
 
-- Сначала сохранить полную спецификацию как источник истины, затем сверить её с кодом и разложить на небольшие задачи.
-- Task Packet для Worker содержит только текущую цель, нужный контекст, ограничения, разрешённые файлы и критерии приёмки.
-- Использовать Workers и Tasks установленной версии Orca; перед новыми командами читать соответствующий официальный skill. Не додумывать возможности CLI.
-- Назначать одного владельца общему контракту и не допускать одновременного редактирования одних файлов.
-- Считать handoff доставленным только после подтверждения получения. Если обмен между Runs не сработал, передать сообщение через координатора.
-- Проверять фактический diff и актуальные результаты команд. Отчёт Worker сам по себе не подтверждает качество реализации.
-- Подбирать проверки по размеру задачи: локальные — после небольшого изменения, интеграционные — после функционального среза, полный набор — в согласованном Verification.
-- Для серии связанных визуальных блоков планировать один точечный браузерный проход, если отдельная проверка каждого блока не нужна для диагностики.
-- Не запускать тесты, менять зависимости, создавать коммиты, публиковать или выполнять необратимые действия без разрешения, предусмотренного конкретной задачей.
-- Выбирать модель по сложности, риску и доступному бюджету; не закреплять модель за ролью. По умолчанию работать напрямую, делегировать только при обоснованной пользе (см. workflows/lifecycle.md).
+---
 
-## Границы публикации
+## Overview
 
-В этот репозиторий попадают только проверенные и обезличенные инженерные практики. Не публикуются секреты, токены, пароли, персональные или клиентские данные, приватные спецификации, необработанные логи и handoff-сообщения, локальные пути, содержимое `.env`, скриншоты и артефакты без отдельной проверки. Правила конкретного проекта остаются источником истины для его кода и не заменяются этим репозиторием.
+Engineering Harness provides a lightweight set of engineering practices, workflows, templates and optional local tools for working with AI coding agents.
 
-Публичная видимость репозитория не означает разрешение на повторное использование: лицензию ещё предстоит выбрать.
+The goal is not to automate every decision, but to make agent-assisted development predictable, traceable and accountable — from product requirements to verified delivery.
 
-## Документы
+It is designed to complement existing project conventions, development tools and CI/CD pipelines rather than replace them.
 
-- [`docs/context.md`](docs/context.md) — текущее состояние пилота, подтверждённые предпочтения и наблюдения.
-- [`docs/decision-log.md`](docs/decision-log.md) — решения и гипотезы; новые записи добавляются сверху.
+## The engineering loop
 
-## Следующий шаг
+```text
+Specify → Design → Plan → Implement → Verify → Review → Deliver
+   ↑                                                        ↓
+   └────────────── Learn ← Retrospective ←───────────────────┘
+```
 
-Продолжить пилот на реальных задачах, фиксировать только значимые решения и фактические результаты, а автоматизацию проектировать после ретроспективы по нескольким прогонам.
+Choose the lightest workflow that fits the task. Small fixes can be handled directly; complex changes benefit from deeper specification, independent review and coordinated execution.
 
-## Подключение к существующей команде
+| Principle | Practice |
+| :--- | :--- |
+| Specification first | Explicit requirements, acceptance criteria and scope |
+| Context by design | Progressive disclosure and focused task packets |
+| Intentional delegation | Risk-based orchestration, clear ownership and acknowledged handoffs |
+| Deterministic first | Native checks, quality gates and evidence-based verification |
+| Human accountability | Explicit permissions, review and controlled delivery |
+| Continuous improvement | Retrospectives, measured experiments and reviewed changes |
 
-Командные правила, Skills, агенты и исполняемые проверки имеют приоритет. Не устанавливайте второй полный Harness: используйте компактный профиль проекта, необходимые модули и локальные записи решений. Оркестрация опциональна. Уточнения проверок и разрешений — часть ручного пилота; исполняемые механизмы доступны как opt-in пилот, а не обязательная надстройка. См. [настройку](docs/setup.md), [проверки](rules/verification.md) и [жизненный цикл](workflows/lifecycle.md).
+## Repository
 
-## Runtime v0.2 (эксперимент)
+| Module | Purpose |
+| :--- | :--- |
+| [`AGENTS.md`](AGENTS.md) | Entry point for AI agents |
+| [`rules/`](rules/) | Engineering, architecture, safety and quality guidelines |
+| [`workflows/`](workflows/) | Development lifecycle, debugging and evaluation |
+| [`templates/`](templates/) | Specifications, task packets, handoffs and evidence |
+| [`scripts/`](scripts/) | Optional local runtime and improvement tooling |
+| [`examples/`](examples/) | Example configurations and structured inputs |
+| [`tests/`](tests/) | Runtime and tooling tests |
 
-Python 3.10+ и Git, без внешних Python-зависимостей. Запуск и конфигурация описаны в [docs/runtime.md](docs/runtime.md). Команды не подключают агента автоматически и не меняют Git. Тесты: `python -m unittest discover -s tests -v`.
+## Getting started
 
-## Engineering practice extensions (2026-12-08 pilot)
-The lifecycle now includes progressive context loading, fresh-context checkpoints, product discovery, requirement traceability, evidence-based completion, project-native architecture fitness checks, independent evaluation, observability and controlled Harness experiments/cleanup. Every visual UI packet includes the [UI quality pass](rules/frontend.md) with modern-css when available and actual browser evidence. See [evaluation workflow](workflows/harness-evals.md) and [evidence template](templates/evidence.md). These are agent-facing policy changes, not claims of new executable runtime features. Pilot and measure before broader adoption.
+```bash
+git clone https://github.com/MaxG259/engineering-harness.git
+```
 
-Backend and fullstack changes now use the [Backend Quality Pass](rules/backend.md), complementing the UI quality pass. Both are agent-facing policy; executable checks use project-native tooling.
+1. Read the [setup guide](docs/setup.md) and pin a reviewed revision.
+2. Create a local [project profile](templates/project-profile.md) with your project's policies, stack and verification commands.
+3. Point your agent's instructions to [`AGENTS.md`](AGENTS.md) and the project profile.
+4. Apply the relevant workflow and rules to a real task; adapt based on evidence.
 
-## Improvement Engine (pilot)
-Optional local executable retrospective analytics: structured observations, recurring patterns, proposal seeds and paired evaluation. Agent-driven experiments and reviewed PRs; no autonomous updates. See [Improvement Engine](docs/improvement.md).
+Existing project rules, skills, reviewers and quality gates take precedence. Keep project-specific context and sensitive artifacts local. Direct IDE work is supported; external orchestration is optional.
+
+## Optional runtime
+
+The experimental runtime requires Python 3.10+ and Git, with no third-party Python dependencies.
+
+- Checkout preflight, reviewed quality gates and scope checks.
+- Structured task packet and handoff validation.
+- Local lifecycle state, evidence coverage and optional feedback-loop tooling.
+- Retrospective analytics, recurring-pattern detection and paired evaluations.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+See the [runtime reference](docs/runtime.md), [quality guardrails](docs/quality-guardrails.md) and [Improvement Engine](docs/improvement.md) for configuration and limitations.
+
+## Project status
+
+**Active experimental pilot.** The practices and tooling evolve through real engineering tasks, reviewed retrospectives and bounded experiments. The runtime is opt-in; it does not automatically dispatch agents, enforce permissions as a sandbox, or merge and deploy changes.
+
+[Current context](docs/context.md) · [Decision log](docs/decision-log.md) · [Evaluation workflow](workflows/harness-evals.md)
+
+## Publication & license
+
+Only sanitized engineering practices and reviewed examples belong in this repository. Private project context, credentials, customer data and raw execution logs must remain outside it.
+
+The repository is publicly visible; a reuse license has not yet been selected.
+
+---
+
+<div align="center">
+
+Built around a simple idea: **engineering discipline over agent autonomy.**
+
+</div>

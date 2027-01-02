@@ -1,7 +1,7 @@
 # Lifecycle and orchestration
 Choose the lightest sufficient manual route: small fix = reproduce/implement/verify; research = evidence/report/decision; standard feature = combine applicable stages below; complex or high-risk feature = full lifecycle where warranted. Preserve requirements, permissions, acceptance evidence and independent review for significant changes. Mandatory project gates always apply. These are responsibilities, not mandatory agent roles. Combine stages in one session when appropriate; record material decisions and why any stage is not applicable. Optional runtime routes remain fixed (docs/runtime.md).
-1. Spec: preserve original requirements, acceptance criteria and non-goals.
-2. Grill: reconcile contradictions, risks, unknowns; escalate decisions.
+1. Spec: use templates/spec.md to preserve original requirements and confirm observable acceptance criteria, key boundary states and non-goals. For affected UI states, identify the approved visual reference before implementation using rules/frontend.md.
+2. Grill: reconcile contradictions, risks and unknowns. For new decisions update the current requirements delta in templates/state.md and revisit affected criteria only. Escalate unresolved decisions that block the current slice.
 3. Design: boundaries, contracts, alternatives and selected approach.
 4. Planning: dependency-ordered small task packets, owners, allowed paths and checks.
 5. Implementation: implement directly or dispatch only current packet; no concurrent edits to overlapping files. Use native orchestrator capabilities if available and verified; no invented CLI. Prefer direct work for cohesive tasks of any size; strong model for ambiguity, economical model for bounded tasks.
@@ -9,7 +9,7 @@ Choose the lightest sufficient manual route: small fix = reproduce/implement/ver
 7. Review: independent review for significant changes; bounded fix/recheck loop; escalate repeated failure.
 8. Finish: acceptance, authorized Git/release actions, archive concise decisions, clear active state only after completion.
 9. Retrospective: when meaningful, record observed failure, cause, proposed improvement and measurable success criterion; promote rules after evidence and review.
-Coordinator owns state and shared contracts. Worker acknowledges receipt; dispatch is not delivery. On interruption record handoff; resume from actual diff and state. No automatic external actions. Track elapsed time, retries, checks and token usage only if available.
+Coordinator owns state and shared contracts. Worker acknowledges receipt; dispatch is not delivery. On interruption record handoff; resume from actual diff and state. No automatic external actions. Track elapsed time, retries, checks and token usage only if available. For opt-in measured runs use the coordinator checkpoint in docs/telemetry.md.
 
 Use project-native checks and roles rather than recreating them. Do not pre-create specialist workers or delegate merely because a stage exists. Delegate a bounded outcome only when parallelism, isolation, missing capability or independent review justifies context and coordination cost. Give each worker only relevant context and evidence; avoid overlapping investigations. Choose direct IDE execution for cohesive changes; use orchestration for independent tasks or genuinely independent review when its overhead is justified. Human checkpoints are for material unresolved decisions, policy/permission changes and dependent blockers, not routine steps already authorized. Set a bounded review budget by risk, track unresolved findings and escalate at the limit. Validate handoff structure separately from evidence and acknowledgement.
 

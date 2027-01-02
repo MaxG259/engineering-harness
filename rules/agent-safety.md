@@ -22,3 +22,6 @@ Candidate reference: https://osp.fyi/blueteam-tools (BlueTeam-Tools; external ca
 
 ## Evidence and limitations
 Record scope, isolation status, permission policy and actual enforcement, baseline, acceptance evidence and merge approval in existing local task artifacts. This is agent-facing policy, not an implemented sandbox, permission engine or branch protection. Use existing project-native checks and runtime gates; do not claim enforcement until independently verified.
+
+## Reversible QA writes
+Prefer isolated fixtures and newly created QA records. Before altering an existing record, verify the supported restoration path on equivalent disposable data, including current API validation and legacy constraints. A snapshot is evidence, not proof of restorability. If restoration cannot be demonstrated, block the dependent write and use a safe alternative if available. Record cleanup and its readback in existing evidence; surface any failure to restore.

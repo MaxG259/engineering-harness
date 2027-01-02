@@ -17,3 +17,6 @@ UI quality pass required if visual change; modern-css availability and browser e
 Context/retry budget if supported; escalation and resume point:
 
 Backend quality pass (if applicable): contract owner, data/access boundaries, real-storage checks, negative cases and evidence; fullstack integration dependencies:
+
+Applicable spec revision / current requirements delta reference:
+Execution capability confirmed (checkout, required sources, skills, tools and permissions); owning coordinator and fallback for missing access:
