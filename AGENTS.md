@@ -4,7 +4,7 @@ Read project-owned instructions and permissions first. Then rules/core.md and th
 Load only relevant modules:
 - implementation: rules/coding.md; UI: rules/frontend.md; algorithms: rules/algorithms.md
 - API or mocks: rules/integration.md
-- verification/review: rules/verification.md
+- verification: rules/verification.md; code review: [REVIEW.md](REVIEW.md)
 - Git/release: rules/git.md
 - orchestration: workflows/lifecycle.md and templates/task-packet.md
 - SEO/public rendering: rules/seo.md
