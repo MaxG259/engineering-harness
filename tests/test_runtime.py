@@ -27,6 +27,20 @@ class RuntimeTests(unittest.TestCase):
         git("config", "user.email", "test@example.invalid")
         git("commit", "--allow-empty", "-m", "baseline")
 
+    def test_handoff_detects_untracked_drift(self):
+        flags = self.base / "flags.json"
+        flags.write_text('{"features":{"quality_guardrails":true}}', encoding="utf8")
+        packet = self.base / "handoff.json"
+        data = h.read_json(Path(__file__).resolve().parents[1] / "examples/handoff.json")
+        data["revision"] = h.quality_fingerprint(self.repo)
+        packet.write_text(json.dumps(data), encoding="utf8")
+        args = ["--flags", str(flags), "validate", "handoff", str(packet)]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(h.main(args + ["--root", str(self.repo)]), 0)
+            (self.repo / "new.py").write_text("changed", encoding="utf8")
+            self.assertNotEqual(h.main(args + ["--root", str(self.repo)]), 0)
+            self.assertEqual(h.main(args), 0)
+
     def capture(self, *commands, tail=0):
         checks = [{"id": f"../{i}", "argv": [sys.executable, "-c", command] if command
                    else [str(self.base / "missing")], "timeout": 1 if "sleep" in command else 20}

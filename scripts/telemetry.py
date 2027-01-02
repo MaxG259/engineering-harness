@@ -93,7 +93,9 @@ def scan(c, path, session):
                 turn,rid,model = (p.get(k) for k in ("turn_id","response_id","model"))
                 u = p.get("usage") or {}
                 vals = [u.get(k) for k in ("input_tokens","output_tokens","cached_input_tokens")]
-                if p.get("session_id") != session or not all(isinstance(v,str) and v for v in (turn,rid,model)) or model.upper()=="UNKNOWN" or not all(type(v) is int and v>=0 for v in vals) or vals[2]>vals[0]:
+                if model is None:
+                    model = "UNKNOWN"
+                if p.get("session_id") != session or not all(isinstance(v,str) and v.strip() for v in (turn,rid,model)) or not all(type(v) is int and v>=0 for v in vals) or vals[2]>vals[0]:
                     raise ValueError("invalid usage at offset "+str(offset))
                 values = ("codex",session,rid,turn,model,*vals)
                 old = c.execute("SELECT * FROM telemetry_usage WHERE provider=? AND session=? AND response=?",values[:3]).fetchone()
@@ -116,6 +118,36 @@ def report(c,run):
     FROM telemetry_bindings b JOIN telemetry_usage u USING(provider,session,turn)
     JOIN telemetry_done d USING(provider,session,turn) WHERE b.run=? GROUP BY b.phase,b.agent,u.model""",(run,)).fetchall()
 
+def summary(c, run):
+    """Report only completed usage. Bound coverage cannot detect omitted sessions."""
+    c.execute("SAVEPOINT usage_summary")
+    try:
+        return _summary_snapshot(c, run)
+    finally:
+        c.execute("RELEASE usage_summary")
+
+
+def _summary_snapshot(c, run):
+    if not c.execute("SELECT 1 FROM telemetry_runs WHERE id=?", (run,)).fetchone():
+        raise ValueError("unknown run")
+    bound, complete = c.execute("""
+        SELECT COUNT(*), COUNT(CASE WHEN EXISTS (SELECT 1 FROM telemetry_usage u
+            WHERE u.provider=b.provider AND u.session=b.session AND u.turn=b.turn) THEN d.turn END) FROM telemetry_bindings b
+        LEFT JOIN telemetry_done d USING(provider,session,turn)
+        WHERE b.run=?
+    """, (run,)).fetchone()
+    groups = []
+    for phase, agent, model, responses, inputs, outputs, cached in report(c, run):
+        groups.append(dict(phase=phase, agent=agent, model=model, responses=responses,
+                           input_tokens=inputs, cached_input_tokens=cached,
+                           uncached_input_tokens=inputs - cached, output_tokens=outputs))
+    groups.sort(key=lambda row: row["uncached_input_tokens"], reverse=True)
+    attributed = all(group["model"].strip().upper() != "UNKNOWN" for group in groups)
+    return dict(bound_turns=bound, measured_turns=complete,
+                coverage="BOUND_ONLY" if bound and bound == complete and attributed else "UNKNOWN",
+                completed_usage=groups)
+
+
 def finish(c, run, root, inventory):
     with transaction(c):
         active(c,run)
@@ -129,6 +161,14 @@ def finish(c, run, root, inventory):
 
 def verify(c, run, root, inventory):
     """Compare explicit coordinator inventory with captured completed turns."""
+    c.execute("SAVEPOINT verify_inventory")
+    try:
+        return _verify_snapshot(c, run, root, inventory)
+    finally:
+        c.execute("RELEASE verify_inventory")
+
+
+def _verify_snapshot(c, run, root, inventory):
     row = c.execute("SELECT sha FROM telemetry_runs WHERE id=?", (run,)).fetchone()
     if not row:
         raise ValueError("unknown run")
@@ -153,7 +193,8 @@ def verify(c, run, root, inventory):
         FROM telemetry_bindings b JOIN telemetry_usage u USING(provider,session,turn)
         JOIN telemetry_done d USING(provider,session,turn) WHERE b.run=?""",(run,)))
     mismatch = c.execute("""SELECT COUNT(*) FROM telemetry_bindings b JOIN telemetry_usage u
-        USING(provider,session,turn) WHERE b.run=? AND b.expected_model != u.model""",(run,)).fetchone()[0]
+        USING(provider,session,turn) WHERE b.run=? AND
+        (b.expected_model IS NOT u.model OR upper(trim(u.model))='UNKNOWN')""",(run,)).fetchone()[0]
     return {"revision_matches":sha == row[0],"checkout_clean":clean,
             "expected_turns":len(keys),"bound_turns":len(bound),"completed_turns":len(complete),
             "missing_bindings":len(keys-bound),"unexpected_bindings":len(bound-keys),
@@ -187,7 +228,17 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",required=True)
     s=p.add_subparsers(dest="cmd",required=True)
-    commands={"start":("run","project","task","cohort","root"),"stage":("run","phase"),"bind":("run","session","turn","agent","model"),"scan":("path","session"),"report":("run",),"verify":("run","root","inventory"),"finish":("run","root","inventory"),"export":("run","store")}
+    commands = {
+        "start": ("run", "project", "task", "cohort", "root"),
+        "stage": ("run", "phase"),
+        "bind": ("run", "session", "turn", "agent", "model"),
+        "scan": ("path", "session"),
+        "summary": ("run",),
+        "report": ("run",),
+        "verify": ("run", "root", "inventory"),
+        "finish": ("run", "root", "inventory"),
+        "export": ("run", "store"),
+    }
     for name,keys in commands.items():
         sub=s.add_parser(name)
         for key in keys:

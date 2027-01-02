@@ -9,6 +9,15 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 import telemetry
 
 class TelemetryTest(unittest.TestCase):
+    def create_checkout(self, root):
+        checkout = root / "harness"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        commit = ["git", "-C", str(checkout), "-c", "user.name=Test",
+                  "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false",
+                  "commit", "-q", "--allow-empty", "-m", "fixture"]
+        subprocess.run(commit, check=True)
+        return checkout, commit
+
     def test_checkpoint_and_conflict(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"rollout.jsonl"
@@ -37,17 +46,36 @@ class TelemetryTest(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM telemetry_done").fetchone()[0],1)
             c.close()
 
+    def test_missing_model_preserves_counts_but_blocks_finish(self):
+        with tempfile.TemporaryDirectory() as tmp, closing(telemetry.connect(Path(tmp) / "usage.db")) as c:
+            root = Path(tmp)
+            checkout, _ = self.create_checkout(root)
+            telemetry.start(c, "run", "project", "task", "cohort", checkout)
+            telemetry.bind(c, "run", "s", "t", "primary", "UNKNOWN")
+            inventory = root / "inventory.json"
+            inventory.write_text(json.dumps([dict(session="s", turn="t", agent="primary")]), encoding="utf8")
+            path = root / "turn.jsonl"
+            usage = dict(input_tokens=10, cached_input_tokens=8, output_tokens=2)
+            records = [
+                dict(type="token_usage_record", payload=dict(session_id="s", turn_id="t", response_id="r", usage=usage)),
+                dict(type="event_msg", payload=dict(type="task_complete", turn_id="t")),
+            ]
+            path.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf8")
+            telemetry.scan(c, path, "s")
+            telemetry.scan(c, path, "s")
+            summary = telemetry.summary(c, "run")
+            self.assertEqual(summary["coverage"], "UNKNOWN")
+            self.assertEqual(summary["completed_usage"][0]["input_tokens"], 10)
+            self.assertEqual(telemetry.verify(c, "run", checkout, inventory)["model_mismatches"], 1)
+            with self.assertRaisesRegex(ValueError, "verification"):
+                telemetry.finish(c, "run", checkout, inventory)
+
     def test_coordinator_checkpoint_and_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             store = root / "observations.json"
             with closing(telemetry.connect(root / "usage.sqlite")) as c:
-                checkout = root / "harness"
-                subprocess.run(["git", "init", "-q", str(checkout)], check=True)
-                commit = ["git", "-C", str(checkout), "-c", "user.name=Test",
-                          "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false",
-                          "commit", "-q", "--allow-empty", "-m", "fixture"]
-                subprocess.run(commit, check=True)
+                checkout, commit = self.create_checkout(root)
                 telemetry.start(c, "run", "project", "task", "cohort", checkout)
                 inventory = root / "inventory.json"
                 turns = [{"session": name, "turn": "turn", "agent": name}
