@@ -21,3 +21,5 @@ Backend packets include rules/backend.md self-check; fullstack planning freezes 
 Retrospective improvement engine: use docs/improvement.md when enabled; record one actual observation per run, analyze recurring patterns, prepare a separate Harness improvement packet only if warranted, evaluate paired trials and require independent review and owner approval before promotion.
 
 For enabled quality_guardrails, follow docs/factory-quality.md: coordinator requires successful quality-gate before accepting Verification or release readiness; use existing feedback loop for confirmed failures. Do not claim automatic transition enforcement.
+
+For authorized telemetry runs, independently inventory coordinator and Worker turns, verify against the pinned checkout and captured completed turns before closing. At Retrospective use actual CONTEXT.md, diff and check evidence to prepare sanitized structured observations; if telemetry is available combine them in the first export (docs/telemetry.md), otherwise use the existing Improvement Engine record command. Record unavailable evidence explicitly. Never infer live activation from a CLI pass.

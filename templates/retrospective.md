@@ -14,3 +14,7 @@ Harness experiment reference / repeated runs / confounders:
 Rules to remove, consolidate or revalidate; owner and review trigger:
 
 Improvement Engine: local anonymous run ID, cohort, pinned revision, observation recorded / unavailable, repeated pattern candidates, approved experiment packet and decision:
+
+CONTEXT.md / diff / check evidence references (local only):
+Independent session inventory and telemetry verification status (or unavailable):
+Combined observation export / analyze status (one immutable observation per run):
